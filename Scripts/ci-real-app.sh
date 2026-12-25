@@ -73,7 +73,7 @@ expect quiet.log "waitingForSound" "leaves an app alone that plays silence"
 echo "--- a pause lets go of the output"
 build/Player tone 4 stop 27 tone 30 &
 sleep 1
-probe pause.log --app proc:Player --volume 50 --minutes 0.7 --every 5
+probe pause.log --app proc:Player --volume 50 --minutes 0.7 --every 5 --force
 sleep 43; finish; cat pause.log
 if [[ $(grep -c "started" pause.log) == 2 ]]; then echo "ok: let go in the pause and came back"; else echo "FAILED: held the output through the pause"; failed=1; fi
 fi
