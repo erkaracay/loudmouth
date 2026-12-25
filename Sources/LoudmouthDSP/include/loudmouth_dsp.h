@@ -1,0 +1,84 @@
+// The part of Loudmouth that runs on Core Audio's real-time thread.
+// Plain C: no allocation, no locks and no Swift runtime after lm_dsp_create.
+
+#ifndef LOUDMOUTH_DSP_H
+#define LOUDMOUTH_DSP_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#if defined(__APPLE__)
+#include <CoreAudio/CoreAudio.h>
+#include <dispatch/dispatch.h>
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define LM_BANDS 10
+
+typedef struct lm_dsp lm_dsp;
+
+typedef struct {
+    float gain;             // 0 is silent, 1 is unchanged, 4 is the loudest boost
+    bool eq_on;
+    float bands[LM_BANDS];  // dB, -12 to 12
+} lm_params;
+
+typedef struct {
+    float peak;        // loudest output sample since the last read
+    float reduction;   // lowest limiter gain since the last read, 1 when idle
+    bool heard;        // a sample that was not zero has arrived since creation
+    uint64_t frames;   // frames processed since creation
+} lm_stats;
+
+// Centre frequencies of the bands, in Hz.
+extern const float lm_band_hz[LM_BANDS];
+
+// NULL when the sample rate is out of range or memory is short.
+lm_dsp *lm_dsp_create(double sample_rate, const lm_params *initial);
+void lm_dsp_destroy(lm_dsp *dsp);
+
+// One control thread at a time. The audio thread picks the change up on its next buffer.
+void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
+lm_stats lm_dsp_read_stats(lm_dsp *dsp);
+
+// The automatic preamp for a curve, in dB, zero or below.
+float lm_preamp_db(const float bands[LM_BANDS], double sample_rate);
+
+// Audio thread. Strides are in samples. in_r may equal in_l. out_r may be NULL for mono.
+void lm_dsp_process(lm_dsp *dsp,
+                    const float *in_l, const float *in_r, uint32_t in_stride,
+                    float *out_l, float *out_r, uint32_t out_stride_l, uint32_t out_stride_r,
+                    uint32_t frames);
+
+#if defined(__APPLE__)
+typedef struct lm_io lm_io;
+
+// Connects a DSP to a device that holds a tap. `left` and `right` are output channels counted
+// from 0 over all buffers, and are equal on a mono device. With `play` false the tap is read but
+// nothing is played. `heard` runs once on `queue`, when the first sound arrives.
+lm_io *_Nullable lm_io_create(lm_dsp *_Nonnull dsp, uint32_t left, uint32_t right, bool play,
+                              dispatch_queue_t _Nonnull queue, dispatch_block_t _Nonnull heard);
+void lm_io_destroy(lm_io *_Nullable io);
+OSStatus lm_io_attach(lm_io *_Nonnull io, AudioObjectID device, AudioDeviceIOProcID _Nullable *_Nonnull proc);
+
+// Turns every input stream but the last off for this callback. Without it, a headset's
+// microphone would open and Bluetooth headphones would drop to call quality.
+OSStatus lm_io_use_only_tap(AudioObjectID device, AudioDeviceIOProcID _Nonnull proc);
+
+typedef struct {
+    double cpu_seconds;
+    uint64_t memory_bytes;
+    uint64_t wakeups;
+} lm_usage;
+
+lm_usage lm_own_usage(void);
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

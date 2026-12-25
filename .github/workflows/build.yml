@@ -1,0 +1,26 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version && sw_vers
+      - run: swift test
+      - run: Scripts/build-probe.sh
+      - run: '"build/Loudmouth Probe.app/Contents/MacOS/LoudmouthProbe" --list'
