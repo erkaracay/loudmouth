@@ -20,12 +20,6 @@ PY
 afplay tone.wav &
 sleep 1
 
-echo "--- permission not answered yet"
-probe wait.log --app proc:afplay --volume 300 --minutes 0.1
-sleep 7; finish; cat wait.log
-expect wait.log "waitingForPermission" "says that it waits for permission"
-expect wait.log "quit \(time is up\)" "quits while it waits"
-
 echo "--- permission granted"
 sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
     "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
@@ -33,11 +27,7 @@ sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
 killall tccd
 sleep 1
 probe loud.log --app proc:afplay --volume 400 --minutes 0.17 --every 3
-sleep 5
-ca=$(pgrep -x coreaudiod); echo "coreaudiod $ca"
-sudo log show --last 12s --style compact --info --debug --predicate "process == \"tccd\" AND eventMessage CONTAINS \"msgID=$ca.\"" | sed -E 's/.*com.apple.TCC:access\] //' | cut -c1-900 | tail -40
-sudo log show --last 12s --style compact --info --debug --predicate "process == \"coreaudiod\"" | grep -iE "loudmouth|tcc|client|denied|await" | cut -c1-300 | tail -40
-finish; cat loud.log
+sleep 11; finish; cat loud.log
 expect loud.log "started\(app: \"proc:afplay\"" "takes over the app's sound"
 expect loud.log "peak 0\.99[0-9] limiter 0\.9" "boosts it and limits it"
 expect loud.log "stopped" "hands it back"
@@ -54,5 +44,16 @@ probe safe.log --app proc:afplay --volume 50 --minutes 0.05
 sleep 4; finish; cat safe.log
 expect safe.log "safe mode" "leaves the sound alone after two crashes"
 if grep -q "started" safe.log; then echo "FAILED: processed in safe mode"; failed=1; fi
+echo "--- permission not answered yet"
+# Last, because the open question keeps coreaudiod waiting for everyone after it.
+rm -f ~/Library/Application\ Support/Loudmouth\ Probe/sessions.json
+sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db "DELETE FROM access WHERE client = 'io.github.erkaracay.loudmouth.probe';"
+killall tccd
+sleep 1
+probe wait.log --app proc:afplay --volume 300 --minutes 0.1
+sleep 7; finish; cat wait.log
+expect wait.log "waitingForPermission" "says that it waits for permission"
+expect wait.log "quit \(time is up\)" "quits while it waits"
+
 pgrep -xq afplay && echo "ok: the app kept playing throughout" || { echo "FAILED: the app stopped"; failed=1; }
 exit $failed

@@ -57,12 +57,11 @@ final class AppTap {
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid, kAudioSubDeviceInputChannelsKey: 0]],
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid]],
             kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: uid, kAudioSubTapDriftCompensationKey: true]],
         ]
         try check(AudioHardwareCreateAggregateDevice(layout as CFDictionary, &device), "Creating the private device")
         try waitUntilReady()
-        FileHandle.standardError.write(Data("DEBUG in \(device.channelCount(kAudioObjectPropertyScopeInput)) out \(device.channelCount(kAudioObjectPropertyScopeOutput)) streams \((try? device.readArray(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput, of: AudioObjectID(0)))?.count ?? -1)\n".utf8))
 
         let rate = try device.read(kAudioDevicePropertyNominalSampleRate, initial: Float64(0))
         var params = settings.params
