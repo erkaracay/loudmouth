@@ -44,7 +44,9 @@ extension AudioObjectID {
         try check(AudioObjectGetPropertyDataSize(self, &address, 0, nil, &size), "Reading the size of \(selector)")
         var values = [T](repeating: filler, count: Int(size) / MemoryLayout<T>.stride)
         guard !values.isEmpty else { return [] }
-        try check(AudioObjectGetPropertyData(self, &address, 0, nil, &size, &values), "Reading property \(selector)")
+        try check(values.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(self, &address, 0, nil, &size, $0.baseAddress!)
+        }, "Reading property \(selector)")
         return Array(values.prefix(Int(size) / MemoryLayout<T>.stride))
     }
 

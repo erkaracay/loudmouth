@@ -18,13 +18,14 @@ func fail(_ text: String) -> Never {
 let usage = """
 LoudmouthProbe --list
 LoudmouthProbe --app <bundle id> [--volume 0-400] [--mute] [--eq "4,3,1,0,-1,0,1,2,3,3"]
-               [--device <uid>] [--minutes <n>] [--force]
+               [--device <uid>] [--minutes <n>] [--every <seconds>] [--force]
 Repeat --app to adjust several apps. The options after an --app belong to it.
 With no --app the engine runs with nothing to do.
 """
 
 var chosen: [(app: String, settings: AppSettings)] = []
 var minutes: Double?
+var every = 60.0
 var force = false
 
 var arguments = Array(CommandLine.arguments.dropFirst())
@@ -73,6 +74,7 @@ while !arguments.isEmpty {
         let uid = next(option)
         change(option) { $0.deviceUID = uid }
     case "--minutes": minutes = number(option)
+    case "--every": every = max(1, number(option))
     case "--force": force = true
     default: fail("Unknown option \(option).\n\n\(usage)")
     }
@@ -112,10 +114,10 @@ for number in [SIGTERM, SIGINT, SIGHUP] {
     signals.append(source)
 }
 
-// Once a minute, for the measurement only. The engine itself has no repeating timer.
+// Once a minute by default, for the measurement only. The engine itself has no repeating timer.
 var last = (time: ProcessInfo.processInfo.systemUptime, usage: lm_own_usage())
 let log = DispatchSource.makeTimerSource(queue: .main)
-log.schedule(deadline: .now() + 60, repeating: 60, leeway: .seconds(5))
+log.schedule(deadline: .now() + every, repeating: every, leeway: .milliseconds(Int(every * 80)))
 log.setEventHandler {
     let now = (time: ProcessInfo.processInfo.systemUptime, usage: lm_own_usage())
     let elapsed = now.time - last.time

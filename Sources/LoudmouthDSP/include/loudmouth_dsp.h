@@ -16,6 +16,12 @@
 extern "C" {
 #endif
 
+#if defined(__clang__)
+#pragma clang assume_nonnull begin
+#else
+#define _Nullable
+#endif
+
 #define LM_BANDS 10
 
 typedef struct lm_dsp lm_dsp;
@@ -37,8 +43,8 @@ typedef struct {
 extern const float lm_band_hz[LM_BANDS];
 
 // NULL when the sample rate is out of range or memory is short.
-lm_dsp *lm_dsp_create(double sample_rate, const lm_params *initial);
-void lm_dsp_destroy(lm_dsp *dsp);
+lm_dsp *_Nullable lm_dsp_create(double sample_rate, const lm_params *initial);
+void lm_dsp_destroy(lm_dsp *_Nullable dsp);
 
 // One control thread at a time. The audio thread picks the change up on its next buffer.
 void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
@@ -50,7 +56,7 @@ float lm_preamp_db(const float bands[LM_BANDS], double sample_rate);
 // Audio thread. Strides are in samples. in_r may equal in_l. out_r may be NULL for mono.
 void lm_dsp_process(lm_dsp *dsp,
                     const float *in_l, const float *in_r, uint32_t in_stride,
-                    float *out_l, float *out_r, uint32_t out_stride_l, uint32_t out_stride_r,
+                    float *out_l, float *_Nullable out_r, uint32_t out_stride_l, uint32_t out_stride_r,
                     uint32_t frames);
 
 #if defined(__APPLE__)
@@ -59,14 +65,14 @@ typedef struct lm_io lm_io;
 // Connects a DSP to a device that holds a tap. `left` and `right` are output channels counted
 // from 0 over all buffers, and are equal on a mono device. With `play` false the tap is read but
 // nothing is played. `heard` runs once on `queue`, when the first sound arrives.
-lm_io *_Nullable lm_io_create(lm_dsp *_Nonnull dsp, uint32_t left, uint32_t right, bool play,
-                              dispatch_queue_t _Nonnull queue, dispatch_block_t _Nonnull heard);
+lm_io *_Nullable lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play,
+                              dispatch_queue_t queue, dispatch_block_t heard);
 void lm_io_destroy(lm_io *_Nullable io);
-OSStatus lm_io_attach(lm_io *_Nonnull io, AudioObjectID device, AudioDeviceIOProcID _Nullable *_Nonnull proc);
+OSStatus lm_io_attach(lm_io *io, AudioObjectID device, AudioDeviceIOProcID _Nullable *proc);
 
 // Turns every input stream but the last off for this callback. Without it, a headset's
 // microphone would open and Bluetooth headphones would drop to call quality.
-OSStatus lm_io_use_only_tap(AudioObjectID device, AudioDeviceIOProcID _Nonnull proc);
+OSStatus lm_io_use_only_tap(AudioObjectID device, AudioDeviceIOProcID proc);
 
 typedef struct {
     double cpu_seconds;
@@ -75,6 +81,10 @@ typedef struct {
 } lm_usage;
 
 lm_usage lm_own_usage(void);
+#endif
+
+#if defined(__clang__)
+#pragma clang assume_nonnull end
 #endif
 
 #ifdef __cplusplus
