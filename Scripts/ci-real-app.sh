@@ -34,7 +34,9 @@ killall tccd
 sleep 1
 probe loud.log --app proc:afplay --volume 400 --minutes 0.17 --every 3
 sleep 5
-sudo log show --last 12s --style compact --predicate '(process == "tccd" AND (eventMessage CONTAINS "AUTHREQ_CTX" OR eventMessage CONTAINS "AUTHREQ_RESULT" OR eventMessage CONTAINS "PROMPT")) OR (process == "coreaudiod" AND eventMessage CONTAINS[c] "tcc")' | grep -v WindowServer | cut -c1-420 | tail -25
+ca=$(pgrep -x coreaudiod); echo "coreaudiod $ca"
+sudo log show --last 12s --style compact --info --debug --predicate "process == \"tccd\" AND eventMessage CONTAINS \"msgID=$ca.\"" | sed -E 's/.*com.apple.TCC:access\] //' | cut -c1-900 | tail -40
+sudo log show --last 12s --style compact --info --debug --predicate "process == \"coreaudiod\"" | grep -iE "loudmouth|tcc|client|denied|await" | cut -c1-300 | tail -40
 finish; cat loud.log
 expect loud.log "started\(app: \"proc:afplay\"" "takes over the app's sound"
 expect loud.log "peak 0\.99[0-9] limiter 0\.9" "boosts it and limits it"
