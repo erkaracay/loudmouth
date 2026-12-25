@@ -19,22 +19,9 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: swift --version && sw_vers
       - run: swift test
       - run: Scripts/build-probe.sh
       - run: '"build/Loudmouth Probe.app/Contents/MacOS/LoudmouthProbe" --list'
-      # Build machines may not grant audio permission. This shows what happened either way.
-      - name: Try a real app
-        run: |
-          python3 -c "
-          import math, struct, wave
-          w = wave.open('tone.wav', 'wb'); w.setparams((2, 2, 44100, 0, 'NONE', ''))
-          w.writeframes(b''.join(struct.pack('<hh', *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 30)))"
-          afplay tone.wav &
-          sleep 1
-          open -g --stdout "$PWD/probe.log" --stderr "$PWD/probe.log" "build/Loudmouth Probe.app" \
-            --args --app proc:afplay --volume 300 --minutes 0.25 --every 4
-          sleep 18
-          cat probe.log
-          grep -q "quit (time is up)" probe.log
+      - run: Scripts/ci-real-app.sh

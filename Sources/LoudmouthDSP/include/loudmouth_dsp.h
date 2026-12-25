@@ -50,8 +50,8 @@ void lm_dsp_destroy(lm_dsp *_Nullable dsp);
 void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
 lm_stats lm_dsp_read_stats(lm_dsp *dsp);
 
-// The automatic preamp for a curve, in dB, zero or below.
-float lm_preamp_db(const float bands[LM_BANDS], double sample_rate);
+// The automatic preamp for a curve of LM_BANDS values, in dB, zero or below.
+float lm_preamp_db(const float *bands, double sample_rate);
 
 // Audio thread. Strides are in samples. in_r may equal in_l. out_r may be NULL for mono.
 void lm_dsp_process(lm_dsp *dsp,
@@ -68,7 +68,7 @@ typedef struct lm_io lm_io;
 lm_io *_Nullable lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play,
                               dispatch_queue_t queue, dispatch_block_t heard);
 void lm_io_destroy(lm_io *_Nullable io);
-OSStatus lm_io_attach(lm_io *io, AudioObjectID device, AudioDeviceIOProcID _Nullable *proc);
+OSStatus lm_io_attach(lm_io *io, AudioObjectID device, AudioDeviceIOProcID _Nullable *_Nonnull proc);
 
 // Turns every input stream but the last off for this callback. Without it, a headset's
 // microphone would open and Bluetooth headphones would drop to call quality.

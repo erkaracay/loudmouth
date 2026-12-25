@@ -15,6 +15,8 @@ public final class AudioEngine {
         case suspended(app: String, reason: String)
         /// The app is playing but nothing can be heard from it. Permission may be missing.
         case nothingHeard(app: String)
+        /// macOS is asking the user for permission. Core Audio holds our call until they answer.
+        case waitingForPermission
         case coreAudioRestarted
         case coreAudioNotAnswering
         case coreAudioAnsweringAgain
@@ -298,14 +300,15 @@ public final class AudioEngine {
     /// the interface is told if they take too long.
     private func timed(_ work: () -> Void) {
         let late = Late()
+        let mayAsk = !hasAccess
         let alarm = DispatchWorkItem { [onEvent] in
             late.mark()
-            onEvent(.coreAudioNotAnswering)
+            onEvent(mayAsk ? .waitingForPermission : .coreAudioNotAnswering)
         }
         watch.asyncAfter(deadline: .now() + Self.answerTime, execute: alarm)
         work()
         alarm.cancel()
-        if late.isMarked { onEvent(.coreAudioAnsweringAgain) }
+        if late.isMarked, !mayAsk { onEvent(.coreAudioAnsweringAgain) }
     }
 
     private final class Late {

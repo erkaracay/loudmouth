@@ -96,7 +96,7 @@ static float clamp(float v, float low, float high) {
     return v > high ? high : v;
 }
 
-float lm_preamp_db(const float bands[LM_BANDS], double rate) {
+float lm_preamp_db(const float *bands, double rate) {
     coefs k[LM_BANDS];
     for (int i = 0; i < LM_BANDS; i++) k[i] = peaking(lm_band_hz[i], clamp(bands[i], -12, 12), rate);
     double top = 1;
