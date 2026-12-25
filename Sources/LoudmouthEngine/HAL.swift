@@ -40,8 +40,9 @@ extension AudioObjectID {
     func write<T>(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
                   to value: T) throws {
         var address = AudioObjectPropertyAddress(selector, scope)
-        var value = value
-        try check(AudioObjectSetPropertyData(self, &address, 0, nil, UInt32(MemoryLayout<T>.size), &value), "Setting property \(selector)")
+        try check(withUnsafePointer(to: value) {
+            AudioObjectSetPropertyData(self, &address, 0, nil, UInt32(MemoryLayout<T>.size), $0)
+        }, "Setting property \(selector)")
     }
 
     func canSet(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> Bool {

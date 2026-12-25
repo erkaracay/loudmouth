@@ -130,8 +130,8 @@ final class Model {
         engine?.report { [weak self] reports in
             let now = Set(reports.filter { $0.limiterGain < 0.98 }.map(\.app))
             DispatchQueue.main.async {
-                guard let self, isOpen, now != limiting else { return }
-                limiting = now
+                guard let self, self.isOpen, now != self.limiting else { return }
+                self.limiting = now
             }
         }
     }
