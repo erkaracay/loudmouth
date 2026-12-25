@@ -151,15 +151,19 @@ struct SwitchStyle: ToggleStyle {
     }
 }
 
-/// Two arrowheads, cut straight at the ends like the logo.
+/// Two arrowheads with the logo's saw teeth between them.
 struct BoostSymbol: Shape {
-    static let size = CGSize(width: 13, height: 13)
+    static let size = CGSize(width: 16, height: 16)
+    /// In a box of 24 by 24.
+    private static let parts: [[(CGFloat, CGFloat)]] = [
+        [(2, 8.1), (12, 2.1), (22, 8.1), (22, 15.1), (17, 9.5), (17, 12.1), (12, 6.5), (7, 12.1), (7, 9.5), (2, 15.1)],
+        [(2, 18.5), (7, 12.9), (7, 15.5), (12, 9.9), (17, 15.5), (17, 12.9), (22, 18.5), (22, 21.9), (12, 15.9), (2, 21.9)],
+    ]
 
     func path(in area: CGRect) -> Path {
         var path = Path()
-        for top in [0.0, 0.42] {
-            let points = [(0, 0.36), (0.5, 0), (1, 0.36), (1, 0.58), (0.5, 0.22), (0, 0.58)]
-            path.addLines(points.map { CGPoint(x: area.minX + $0.0 * area.width, y: area.minY + (top + $0.1) * area.height) })
+        for part in Self.parts {
+            path.addLines(part.map { CGPoint(x: area.minX + $0.0 / 24 * area.width, y: area.minY + $0.1 / 24 * area.height) })
             path.closeSubpath()
         }
         return path
