@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: Scripts/build.sh
       - run: build/Loudmouth.app/Contents/MacOS/Loudmouth --preview build/preview
+      - run: build/Loudmouth.app/Contents/MacOS/Loudmouth --meters 10
       - run: Scripts/ci-app.sh build/preview
       - run: swift test --filter LoudmouthTests
       # The pictures go into the log as text, so they can be read with the GitHub API alone.

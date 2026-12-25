@@ -1,4 +1,5 @@
 import AppKit
+import LoudmouthDSP
 import LoudmouthEngine
 import SwiftUI
 
@@ -33,7 +34,31 @@ enum Preview {
         save(SettingsView(model: sample { _ in }), .aqua, folder, "settings-light")
     }
 
-    private static func panel(_ model: Model) -> some View { PanelView(model: model) {} }
+    /// `Loudmouth --meters <seconds>` shows the sample panel with moving levels and prints what that costs.
+    static func meters(_ seconds: Double) {
+        let host = NSHostingView(rootView: panel(sample { _ in }))
+        let window = NSPanel(contentRect: NSRect(origin: NSPoint(x: 100, y: 100), size: host.fittingSize),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.contentView = host
+        window.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        let model = host.rootView.model
+        for moving in [false, true] {
+            let timer = Timer(timeInterval: 1 / 30, repeats: true) { _ in
+                let levels = ["music", "safari", "facetime", Meters.device("xm6"), Meters.device("mac")].map { ($0, Float.random(in: 0.01...1)) }
+                if moving { model.meters.show(Dictionary(uniqueKeysWithValues: levels)) }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            let before = lm_own_usage().cpu_seconds
+            RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+            timer.invalidate()
+            print(String(format: "levels %@: %.2f%% of a core", moving ? "moving" : "still", (lm_own_usage().cpu_seconds - before) / seconds * 100))
+        }
+    }
+
+    private static func panel(_ model: Model) -> PanelView { PanelView(model: model) {} }
 
     private static let state: SoundState = {
         var state = SoundState()

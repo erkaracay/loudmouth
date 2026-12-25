@@ -82,19 +82,16 @@ final class DSPTests: XCTestCase {
             defer { lm_dsp_destroy(dsp) }
             let hz = [32.0, 64, 125, 250, 500, 1000, 2000, 4000][band]
             let output = run(dsp, tone(hz, 0.25, seconds: 2))
-            let expected = 0.25 * pow(10, (6 + lm_preamp_db(bands, rate)) / 20)
-            XCTAssertEqual(peak(output[(output.count / 2)...]), expected, accuracy: 0.01, "\(hz) Hz")
+            XCTAssertEqual(peak(output[(output.count / 2)...]), 0.25 * pow(10, 6 / 20), accuracy: 0.01, "\(hz) Hz")
         }
     }
 
-    func testThePreampFollowsLoudnessAndNeverRaises() {
-        XCTAssertEqual(lm_preamp_db([Float](repeating: 0, count: 10), rate), 0, accuracy: 1e-4)
-        let electronic: [Float] = [5, 4.5, 2, 0, -2, 1, 0.5, 2, 4, 4.5]
-        XCTAssertEqual(lm_preamp_db(electronic, rate), -1.8, accuracy: 0.2)
-        XCTAssertEqual(lm_preamp_db([Float](repeating: -6, count: 10), rate), 0)
-        let dsp = make(AppSettings(bands: electronic))
+    func testAPresetLeavesTheBandsItDoesNotTouchAsLoudAsBefore() {
+        let dsp = make(AppSettings(bands: [6, 0, 0, 0, 0, 0, 0, 0, 0, 6]))
         defer { lm_dsp_destroy(dsp) }
-        XCTAssertLessThanOrEqual(peak(run(dsp, tone(40, 1, seconds: 1))[...]), 1)
+        let output = run(dsp, tone(800, 0.5, seconds: 1))
+        XCTAssertEqual(peak(output[(output.count / 2)...]), 0.5, accuracy: 0.01)
+        XCTAssertLessThanOrEqual(peak(run(dsp, tone(32, 1, seconds: 1))[...]), 1)
     }
 
     func testBoostLiftsQuietSoundMostAndGoesAwayAgain() {

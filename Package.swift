@@ -15,7 +15,7 @@ let package = Package(
             linkerSettings: [.linkedFramework("CoreAudio")]
         ),
         .target(name: "LoudmouthEngine", dependencies: ["LoudmouthDSP"]),
-        .executableTarget(name: "Loudmouth", dependencies: ["LoudmouthEngine"]),
+        .executableTarget(name: "Loudmouth", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .executableTarget(name: "LoudmouthProbe", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .testTarget(name: "LoudmouthEngineTests", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .testTarget(name: "LoudmouthTests", dependencies: ["Loudmouth", "LoudmouthEngine"]),

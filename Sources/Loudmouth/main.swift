@@ -6,6 +6,11 @@ if let i = CommandLine.arguments.firstIndex(of: "--preview"), i + 1 < CommandLin
     Preview.run(CommandLine.arguments[i + 1])
     exit(0)
 }
+if let i = CommandLine.arguments.firstIndex(of: "--meters"), i + 1 < CommandLine.arguments.count, let seconds = Double(CommandLine.arguments[i + 1]) {
+    app.setActivationPolicy(.accessory)
+    Preview.meters(seconds)
+    exit(0)
+}
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
