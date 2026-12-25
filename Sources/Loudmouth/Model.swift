@@ -157,7 +157,7 @@ final class Model {
         for report in reports {
             levels[report.app] = report.peak
             levels[Meters.device(report.device)] = max(levels[Meters.device(report.device)] ?? 0, report.peak)
-            if report.limiterGain < 0.98 { limited[report.app] = now }
+            if report.limiterGain < 0.9 { limited[report.app] = now }
         }
         meters.show(levels)
         // A word that came and went with each beat would be hard to read.

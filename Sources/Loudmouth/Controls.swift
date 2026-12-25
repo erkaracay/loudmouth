@@ -56,7 +56,6 @@ struct LevelSlider: View {
 
     @Environment(\.palette) private var palette
     @Environment(\.isEnabled) private var enabled
-    @FocusState private var focused: Bool
     private let handle = CGSize(width: 9, height: 16)
 
     var body: some View {
@@ -80,10 +79,7 @@ struct LevelSlider: View {
         }
         .frame(height: 28)
         .opacity(enabled ? 1 : 0.4)
-        .focusable()
-        .focused($focused)
-        .focusEffectDisabled()
-        .overlay { if focused { RoundedRectangle(cornerRadius: 4).stroke(palette.ink, lineWidth: 2).padding(.horizontal, -4) } }
+        .modifier(KeyboardFocus(margin: 4))
         .onKeyPress(keys: [.leftArrow, .downArrow]) { _ in nudge(-step) }
         .onKeyPress(keys: [.rightArrow, .upArrow]) { _ in nudge(step) }
         .accessibilityElement()
@@ -96,6 +92,24 @@ struct LevelSlider: View {
         guard enabled else { return .ignored }
         move(min(max(position + by, 0), 1), true)
         return .handled
+    }
+}
+
+/// Lets a control take the keyboard. The frame appears only when the keyboard brought the user here:
+/// after a click it would stay behind and say nothing.
+struct KeyboardFocus: ViewModifier {
+    var margin: CGFloat = 0
+    @FocusState private var focused: Bool
+    @State private var framed = false
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .overlay { if framed { RoundedRectangle(cornerRadius: 4).stroke(palette.ink, lineWidth: 2).padding(.horizontal, -margin) } }
+            .onChange(of: focused) { framed = focused && NSApp.currentEvent?.type == .keyDown }
     }
 }
 

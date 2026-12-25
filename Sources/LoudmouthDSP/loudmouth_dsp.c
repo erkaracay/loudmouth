@@ -107,19 +107,25 @@ static float clamp(float v, float low, float high) {
     return v > high ? high : v;
 }
 
+// Keeps the loudness of music about the same, so a preset changes the tone and not the volume.
+// Lowering by the highest band instead would never touch the limiter, but it made every preset
+// several dB quieter than no EQ at all.
 float lm_preamp_db(const float *bands, double rate) {
     coefs k[LM_BANDS];
     for (int i = 0; i < LM_BANDS; i++) k[i] = peaking(lm_band_hz[i], clamp(bands[i], -12, 12), rate);
-    double top = 1;
+    double sum = 0, total = 0;
     const int steps = 240;
     double high = fmin(20000, rate * 0.49);
     for (int s = 0; s <= steps; s++) {
-        double w = TWO_PI * 20 * pow(high / 20, (double)s / steps) / rate;
+        double hz = 20 * pow(high / 20, (double)s / steps);
         double m = 1;
-        for (int i = 0; i < LM_BANDS; i++) m *= magnitude_squared(k[i], w);
-        if (m > top) top = m;
+        for (int i = 0; i < LM_BANDS; i++) m *= magnitude_squared(k[i], TWO_PI * hz / rate);
+        // Music has about the same energy in each octave up to a few kHz, and deep bass is hardly heard.
+        double weight = 1 / (1 + pow(60 / hz, 4)) / (1 + pow(hz / 4000, 2));
+        sum += weight * m;
+        total += weight;
     }
-    return (float)(-10 * log10(top));
+    return (float)fmin(0, -10 * log10(sum / total));
 }
 
 static void fill(target *t, const lm_params *p, double rate) {

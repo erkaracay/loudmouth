@@ -164,15 +164,10 @@ private struct BandKeys: ViewModifier {
     let name: String
     let value: String
     let change: (Float) -> Void
-    @FocusState private var focused: Bool
-    @Environment(\.palette) private var palette
 
     func body(content: Content) -> some View {
         content
-            .focusable()
-            .focused($focused)
-            .focusEffectDisabled()
-            .overlay { if focused { RoundedRectangle(cornerRadius: 4).stroke(palette.ink, lineWidth: 2) } }
+            .modifier(KeyboardFocus())
             .onKeyPress(.upArrow) { change(0.5); return .handled }
             .onKeyPress(.downArrow) { change(-0.5); return .handled }
             .accessibilityElement()
