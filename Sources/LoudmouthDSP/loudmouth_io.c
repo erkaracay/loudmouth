@@ -2,6 +2,7 @@
 
 #include "loudmouth_dsp.h"
 
+#include <fenv.h>
 #include <libproc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,8 +73,13 @@ static OSStatus io_proc(AudioObjectID device, const AudioTimeStamp *now, const A
         }
     }
     if (io->play) {
+        // Fading tails reach numbers so small that Intel processors slow down on them.
+        fenv_t before;
+        fegetenv(&before);
+        fesetenv(FE_DFL_DISABLE_DENORMS_ENV);
         lm_dsp_process(io->dsp, in, channels > 1 ? in + 1 : in, channels,
                        out_l, out_r, stride_l, stride_r, frames);
+        fesetenv(&before);
     }
     return noErr;
 }

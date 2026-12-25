@@ -11,8 +11,9 @@
 
 const float lm_band_hz[LM_BANDS] = {32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
 
-typedef struct { float b0, b1, b2, a1, a2; } coefs;
-typedef struct { float z1, z2; } memory;
+// Doubles: at 192 kHz a 32 Hz band is too fine for floats.
+typedef struct { double b0, b1, b2, a1, a2; } coefs;
+typedef struct { double z1, z2; } memory;
 
 typedef struct {
     float gain;
@@ -78,8 +79,8 @@ static coefs peaking(double hz, double db, double rate) {
     double c = cos(w);
     double a0 = 1 + alpha / a;
     coefs r = {
-        (float)((1 + alpha * a) / a0), (float)(-2 * c / a0), (float)((1 - alpha * a) / a0),
-        (float)(-2 * c / a0), (float)((1 - alpha / a) / a0),
+        (1 + alpha * a) / a0, -2 * c / a0, (1 - alpha * a) / a0,
+        -2 * c / a0, (1 - alpha / a) / a0,
     };
     return r;
 }
@@ -217,6 +218,8 @@ void lm_dsp_set(lm_dsp *d, const lm_params *p) {
     d->writing = atomic_exchange_explicit(&d->shared, d->writing | FRESH, memory_order_acq_rel) & 3u;
 }
 
+uint64_t lm_dsp_frames(lm_dsp *d) { return atomic_load_explicit(&d->frames, memory_order_relaxed); }
+
 lm_stats lm_dsp_read_stats(lm_dsp *d) {
     lm_stats s;
     s.peak = atomic_exchange_explicit(&d->peak, 0.0f, memory_order_relaxed);
@@ -229,11 +232,11 @@ lm_stats lm_dsp_read_stats(lm_dsp *d) {
 static bool step_coefs(lm_dsp *d, const target *t) {
     bool settled = true;
     for (int i = 0; i < LM_BANDS; i++) {
-        float *from = &d->eq[i].b0;
-        const float *to = &t->eq[i].b0;
+        double *from = &d->eq[i].b0;
+        const double *to = &t->eq[i].b0;
         for (int k = 0; k < 5; k++) {
-            float gap = to[k] - from[k];
-            if (fabsf(gap) < 1e-6f) {
+            double gap = to[k] - from[k];
+            if (fabs(gap) < 1e-9) {
                 from[k] = to[k];
             } else {
                 from[k] += gap * d->coef_smooth;
@@ -287,18 +290,21 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
                 if (step_coefs(d, t) && !t->eq_on) d->eq_running = false;
             }
             d->coef_wait--;
+            double ex = x, ey = y;
             for (int b = 0; b < LM_BANDS; b++) {
                 const coefs *k = &d->eq[b];
                 memory *m = d->mem[b];
-                float ox = k->b0 * x + m[0].z1;
-                m[0].z1 = k->b1 * x - k->a1 * ox + m[0].z2;
-                m[0].z2 = k->b2 * x - k->a2 * ox;
-                float oy = k->b0 * y + m[1].z1;
-                m[1].z1 = k->b1 * y - k->a1 * oy + m[1].z2;
-                m[1].z2 = k->b2 * y - k->a2 * oy;
-                x = ox;
-                y = oy;
+                double ox = k->b0 * ex + m[0].z1;
+                m[0].z1 = k->b1 * ex - k->a1 * ox + m[0].z2;
+                m[0].z2 = k->b2 * ex - k->a2 * ox;
+                double oy = k->b0 * ey + m[1].z1;
+                m[1].z1 = k->b1 * ey - k->a1 * oy + m[1].z2;
+                m[1].z2 = k->b2 * ey - k->a2 * oy;
+                ex = ox;
+                ey = oy;
             }
+            x = (float)ex;
+            y = (float)ey;
         }
 
         d->gain += (t->gain - d->gain) * d->smooth;

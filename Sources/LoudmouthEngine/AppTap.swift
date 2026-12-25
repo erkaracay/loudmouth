@@ -49,16 +49,18 @@ final class AppTap {
         guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32
         else { throw HALError(status: kAudioDeviceUnsupportedFormatError, what: "Reading the tap's format") }
 
-        let uid = description.uuid.uuidString
+        let tapUID = description.uuid.uuidString
         let layout: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Loudmouth",
-            kAudioAggregateDeviceUIDKey: OutputDevice.ownPrefix + uid,
-            kAudioAggregateDeviceMainSubDeviceKey: output.uid,
+            kAudioAggregateDeviceUIDKey: OutputDevice.ownPrefix + tapUID,
+            kAudioAggregateDeviceMainSubDeviceKey: output.parts[0],
             kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceIsStackedKey: output.mirrored,
             kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: output.uid]],
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: uid, kAudioSubTapDriftCompensationKey: true]],
+            kAudioAggregateDeviceSubDeviceListKey: output.parts.enumerated().map { index, uid in
+                [kAudioSubDeviceUIDKey: uid, kAudioSubDeviceDriftCompensationKey: index > 0] as [String: Any]
+            },
+            kAudioAggregateDeviceTapListKey: [[kAudioSubTapUIDKey: tapUID, kAudioSubTapDriftCompensationKey: true]],
         ]
         try check(AudioHardwareCreateAggregateDevice(layout as CFDictionary, &device), "Creating the private device")
         try waitUntilReady()
@@ -108,6 +110,8 @@ final class AppTap {
         guard let dsp else { return lm_stats() }
         return lm_dsp_read_stats(dsp)
     }
+
+    var isRunning: Bool { dsp.map { lm_dsp_frames($0) > 0 } ?? false }
 
     func stop() {
         if let proc {

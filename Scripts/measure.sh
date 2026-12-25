@@ -16,6 +16,8 @@ if pgrep -xq LoudmouthProbe; then echo "The probe is already running." >&2; exit
 
 out="build/measure-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$out"
+# macOS refuses to write an app's output straight into Desktop or Documents.
+log=$(mktemp -t loudmouth-probe)
 crashes() { find ~/Library/Logs/DiagnosticReports -name 'LoudmouthProbe*' 2>/dev/null | wc -l | tr -d ' '; }
 
 # "pid name cpu-seconds" for the processes that must not work harder because of us.
@@ -44,9 +46,9 @@ phase() {
 reports=$(crashes)
 trap 'pkill -TERM -x LoudmouthProbe || true' EXIT
 phase before
-open -g --stdout "$PWD/$out/probe.log" --stderr "$PWD/$out/probe.log" "$app" --args "$@"
+open -g --stdout "$log" --stderr "$log" "$app" --args "$@"
 sleep 5
-pgrep -xq LoudmouthProbe || { echo "The probe did not stay open:" >&2; cat "$out/probe.log" >&2; exit 1; }
+pgrep -xq LoudmouthProbe || { echo "The probe did not stay open:" >&2; cat "$log" >&2; exit 1; }
 phase during
 pkill -TERM -x LoudmouthProbe || echo "The probe had already quit."
 sleep 5
@@ -64,5 +66,6 @@ phase after
     echo "New crash reports: $(($(crashes) - reports))"
 } | tee "$out/summary.txt"
 echo
-cat "$out/probe.log"
+cp "$log" "$out/probe.log"
+cat "$log"
 echo "Saved in $out"

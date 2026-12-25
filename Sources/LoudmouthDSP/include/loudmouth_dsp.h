@@ -49,6 +49,7 @@ void lm_dsp_destroy(lm_dsp *_Nullable dsp);
 // One control thread at a time. The audio thread picks the change up on its next buffer.
 void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
 lm_stats lm_dsp_read_stats(lm_dsp *dsp);
+uint64_t lm_dsp_frames(lm_dsp *dsp);
 
 // The automatic preamp for a curve of LM_BANDS values, in dB, zero or below.
 float lm_preamp_db(const float *bands, double sample_rate);

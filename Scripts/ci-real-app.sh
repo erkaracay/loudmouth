@@ -15,7 +15,7 @@ python3 - <<'PY'
 import math, struct, wave
 w = wave.open("tone.wav", "wb")
 w.setparams((2, 2, 44100, 0, "NONE", ""))
-w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 90)))
+w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 240)))
 PY
 afplay tone.wav &
 sleep 1
@@ -36,6 +36,13 @@ echo "--- another device"
 probe moved.log --app proc:afplay --device NullAudioDevice_UID --minutes 0.1 --every 3
 sleep 7; finish; cat moved.log
 expect moved.log "path proc:afplay on NullAudioDevice_UID peak 0\.27" "plays at the same level on the chosen device"
+
+echo "--- a Multi-Output device"
+swiftc Scripts/ci-multi-output.swift -o build/MultiOutput && build/MultiOutput
+"$app/Contents/MacOS/LoudmouthProbe" --list | head -5
+probe multi.log --app proc:afplay --device loudmouth-test-multi --volume 200 --minutes 0.1 --every 3
+sleep 7; finish; cat multi.log
+expect multi.log "path proc:afplay on loudmouth-test-multi peak 0\.5[45]" "plays through a Multi-Output device"
 
 echo "--- a pause lets go of the output"
 swiftc Scripts/ci-player.swift -o build/Player && build/Player 27 & 

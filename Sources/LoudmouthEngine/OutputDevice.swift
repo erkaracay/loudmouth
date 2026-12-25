@@ -1,4 +1,5 @@
 import CoreAudio
+import Foundation
 
 public struct OutputDevice: Equatable {
     public let id: AudioObjectID
@@ -8,6 +9,10 @@ public struct OutputDevice: Equatable {
     /// Output channels for left and right, counted from 0. Equal on a mono device.
     let left: UInt32
     let right: UInt32
+    /// The devices to play through. More than one for a Multi-Output or aggregate device, which
+    /// cannot itself go inside the private device we build.
+    let parts: [String]
+    let mirrored: Bool
 
     /// Our own private devices start with this.
     static let ownPrefix = "loudmouth."
@@ -22,6 +27,9 @@ public struct OutputDevice: Equatable {
         self.uid = uid
         self.name = (try? id.readString(kAudioObjectPropertyName)) ?? uid
         self.sampleRate = rate
+        let own = Self.composition(of: id)
+        parts = own?.parts ?? [uid]
+        mirrored = own?.mirrored ?? false
         let pair = (try? id.readArray(kAudioDevicePropertyPreferredChannelsForStereo, kAudioObjectPropertyScopeOutput, of: UInt32(0))) ?? []
         if channels == 1 {
             left = 0
@@ -33,6 +41,16 @@ public struct OutputDevice: Equatable {
             left = 0
             right = 1
         }
+    }
+
+    private static func composition(of id: AudioObjectID) -> (parts: [String], mirrored: Bool)? {
+        guard let kind = try? id.read(kAudioDevicePropertyTransportType, initial: UInt32(0)), kind == kAudioDeviceTransportTypeAggregate,
+              let raw = try? id.read(kAudioAggregateDevicePropertyComposition, initial: Unmanaged<CFDictionary>?.none),
+              let layout = raw.takeRetainedValue() as? [String: Any] else { return nil }
+        let list = layout[kAudioAggregateDeviceSubDeviceListKey] as? [[String: Any]] ?? []
+        let parts = list.compactMap { $0[kAudioSubDeviceUIDKey] as? String }
+        guard !parts.isEmpty else { return nil }
+        return (parts, (layout[kAudioAggregateDeviceIsStackedKey] as? NSNumber)?.boolValue ?? false)
     }
 
     public static func all() -> [OutputDevice] {

@@ -211,6 +211,13 @@ public final class AudioEngine {
         }
         if purpose == .play {
             onEvent(.started(app: app, device: output.name))
+            // An app stays silent while its tap is set up but not running. Look once, and step aside if so.
+            queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let tap = paths[app], !tap.isRunning,
+                      readApps().contains(where: { $0.id == app && $0.playing }) else { return }
+                remove(app)
+                suspend(app, "Its sound could not be started on \(output.name).")
+            }
         } else {
             queue.asyncAfter(deadline: .now() + 5) { [weak self] in
                 guard let self, let tap = paths[app], tap.purpose == .checkAccess else { return }
