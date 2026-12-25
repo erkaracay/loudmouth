@@ -37,6 +37,13 @@ probe moved.log --app proc:afplay --device NullAudioDevice_UID --minutes 0.1 --e
 sleep 7; finish; cat moved.log
 expect moved.log "path proc:afplay on NullAudioDevice_UID peak 0\.27" "plays at the same level on the chosen device"
 
+echo "--- a pause lets go of the output"
+swiftc Scripts/ci-player.swift -o build/Player && build/Player 27 & 
+for _ in $(seq 60); do pgrep -xq Player && break; sleep 0.5; done
+probe pause.log --app proc:Player --volume 50 --minutes 0.7 --every 5
+sleep 43; finish; cat pause.log
+if [[ $(grep -c "started" pause.log) == 2 ]]; then echo "ok: let go in the pause and came back"; else echo "FAILED: held the output through the pause"; failed=1; fi
+
 echo "--- crashes"
 for i in 1 2; do probe "crash$i.log" --app proc:afplay --volume 50 --minutes 1; sleep 3; pkill -9 -x LoudmouthProbe; sleep 1; done
 pgrep -xq LoudmouthProbe && { echo "FAILED: it came back by itself"; failed=1; } || echo "ok: stays closed after a crash"
