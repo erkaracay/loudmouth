@@ -7,6 +7,10 @@ public struct AudioProcess: Equatable {
         /// The bundle identifier, or `proc:name` for a command-line tool.
         public let id: String
         public let name: String
+        /// The app, for its icon. Nil for a command-line tool.
+        public let appPath: String?
+        /// A part of macOS that is not an app, such as the one that plays alert sounds.
+        public let isSystemService: Bool
     }
 
     public let id: AudioObjectID
@@ -47,7 +51,8 @@ final class ProcessList {
             return app
         }
         let name = (path as NSString).lastPathComponent
-        return AudioProcess.Owner(id: "proc:" + name, name: name)
+        return AudioProcess.Owner(id: "proc:" + name, name: name, appPath: nil,
+                                  isSystemService: ["/System/", "/usr/libexec/", "/usr/sbin/"].contains { path.hasPrefix($0) })
     }
 
     /// The outermost app on the path, so a browser's helpers count as the browser.
@@ -59,7 +64,8 @@ final class ProcessList {
         let name = bundle?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
             ?? bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String
             ?? fallback
-        return AudioProcess.Owner(id: bundle?.bundleIdentifier ?? folder, name: name.isEmpty ? fallback : name)
+        return AudioProcess.Owner(id: bundle?.bundleIdentifier ?? folder, name: name.isEmpty ? fallback : name,
+                                  appPath: folder, isSystemService: false)
     }
 
     private static func path(of pid: pid_t) -> String? {

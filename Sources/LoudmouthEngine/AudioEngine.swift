@@ -13,6 +13,8 @@ public final class AudioEngine {
         case stopped(app: String)
         /// The app plays unprocessed until the user changes something or asks to try again.
         case suspended(app: String, reason: String)
+        /// Sound came through, so macOS lets us hear other apps.
+        case allowed
         /// The app is playing but nothing can be heard from it. Permission may be missing.
         case nothingHeard(app: String)
         /// macOS had stopped passing the app's sound on, and a new tap brought it back.
@@ -39,7 +41,7 @@ public final class AudioEngine {
     static let lingerTime: TimeInterval = 20
     static let answerTime: TimeInterval = 3
 
-    private let queue = DispatchQueue(label: "loudmouth.audio", qos: .userInitiated)
+    let queue = DispatchQueue(label: "loudmouth.audio", qos: .userInitiated)
     private let watch = DispatchQueue(label: "loudmouth.watch", qos: .utility)
     private let onEvent: (Event) -> Void
 
@@ -97,7 +99,9 @@ public final class AudioEngine {
             resume(app)
             // Silence was not looked into while the volume was zero.
             if old.isSilent, !new.isSilent, paths[app]?.isSilent == true { wentSilent(app) }
-            scheduleReconcile()
+            // While a slider moves there is nothing to set up again.
+            let onlyTheSoundChanged = paths[app]?.purpose == .play && !old.isDefault && !new.isDefault && new.deviceUID == old.deviceUID
+            if !onlyTheSoundChanged { scheduleReconcile() }
         }
     }
 
@@ -251,6 +255,7 @@ public final class AudioEngine {
         case .checkAccess:
             guard !hasAccess else { return }
             hasAccess = true
+            onEvent(.allowed)
             for (id, tap) in paths where tap.purpose == .checkAccess {
                 tap.stop()
                 paths[id] = nil

@@ -1,0 +1,39 @@
+#!/bin/bash
+# Opens the real app on a disposable build machine: does it stay open, idle, show its panel and quit properly?
+# $1: a folder for the pictures.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+[[ ${CI:-} == true ]] || { echo "Only for build machines." >&2; exit 1; }
+failed=0
+say() { if [[ $1 == 0 ]]; then echo "ok: $2"; else echo "FAILED: $2"; failed=1; fi; }
+cpu() { ps -o time= -p "$pid" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'; }
+idle() { local a b; a=$(cpu); sleep 10; b=$(cpu); awk -v a="$a" -v b="$b" -v what="$1" 'BEGIN { printf "%s: %.2f%% of a core\n", what, (b - a) * 10; exit (b - a) * 10 > 2 }'; say $? "$1 is idle"; }
+
+python3 - <<'PY'
+import math, struct, wave
+w = wave.open("tone.wav", "wb")
+w.setparams((2, 2, 44100, 0, "NONE", ""))
+w.writeframes(b"".join(struct.pack("<hh", *[int(3000 * math.sin(i / 16))] * 2) for i in range(44100 * 120)))
+PY
+afplay tone.wav &
+open build/Loudmouth.app
+sleep 3
+pid=$(pgrep -x Loudmouth)
+say $? "opens"
+idle "in the menu bar"
+open build/Loudmouth.app  # opening it again shows the panel
+sleep 3
+screencapture -x "$1/screen.png" && sips -Z 1600 "$1/screen.png" > /dev/null
+idle "with the panel open"
+ps -o rss= -p "$pid" | awk '{ printf "%.0f MB resident\n", $1 / 1024 }'
+pkill -TERM -x Loudmouth
+sleep 2
+! pgrep -xq Loudmouth
+say $? "quits"
+cat ~/Library/Logs/Loudmouth.log
+grep -q "Loudmouth quit$" ~/Library/Logs/Loudmouth.log
+say $? "leaves properly"
+[[ -z $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i loudmouth) ]]
+say $? "no crash report"
+killall afplay
+exit $failed

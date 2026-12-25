@@ -1,0 +1,27 @@
+name: Preview
+
+# Draws the panel and the settings with made-up apps. Push to a branch named panel, or run it by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [panel]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  draw:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: Scripts/build.sh
+      - run: build/Loudmouth.app/Contents/MacOS/Loudmouth --preview build/preview
+      - run: Scripts/ci-app.sh build/preview
+      - run: swift test --filter LoudmouthTests
+      # The pictures go into the log as text, so they can be read with the GitHub API alone.
+      - run: for f in build/preview/*.png; do echo "picture $(basename "$f") $(base64 -i "$f")"; done

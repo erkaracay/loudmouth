@@ -37,6 +37,20 @@ extension AudioObjectID {
         return value
     }
 
+    func write<T>(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                  to value: T) throws {
+        var address = AudioObjectPropertyAddress(selector, scope)
+        var value = value
+        try check(AudioObjectSetPropertyData(self, &address, 0, nil, UInt32(MemoryLayout<T>.size), &value), "Setting property \(selector)")
+    }
+
+    func canSet(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> Bool {
+        var address = AudioObjectPropertyAddress(selector, scope)
+        var settable: DarwinBoolean = false
+        return AudioObjectHasProperty(self, &address)
+            && AudioObjectIsPropertySettable(self, &address, &settable) == noErr && settable.boolValue
+    }
+
     func readArray<T>(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
                       of filler: T) throws -> [T] {
         var address = AudioObjectPropertyAddress(selector, scope)
@@ -75,9 +89,10 @@ final class Listener {
     private let block: AudioObjectPropertyListenerBlock
     private var installed = false
 
-    init(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, on queue: DispatchQueue, _ action: @escaping () -> Void) {
+    init(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+         on queue: DispatchQueue, _ action: @escaping () -> Void) {
         self.object = object
-        self.address = AudioObjectPropertyAddress(selector)
+        self.address = AudioObjectPropertyAddress(selector, scope)
         self.queue = queue
         self.block = { _, _ in action() }
         installed = AudioObjectAddPropertyListenerBlock(object, &address, queue, block) == noErr

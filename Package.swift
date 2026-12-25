@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS("14.4")],
     products: [
         .library(name: "LoudmouthEngine", targets: ["LoudmouthEngine"]),
+        .executable(name: "Loudmouth", targets: ["Loudmouth"]),
         .executable(name: "LoudmouthProbe", targets: ["LoudmouthProbe"]),
     ],
     targets: [
@@ -14,7 +15,9 @@ let package = Package(
             linkerSettings: [.linkedFramework("CoreAudio")]
         ),
         .target(name: "LoudmouthEngine", dependencies: ["LoudmouthDSP"]),
+        .executableTarget(name: "Loudmouth", dependencies: ["LoudmouthEngine"]),
         .executableTarget(name: "LoudmouthProbe", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .testTarget(name: "LoudmouthEngineTests", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
+        .testTarget(name: "LoudmouthTests", dependencies: ["Loudmouth", "LoudmouthEngine"]),
     ]
 )

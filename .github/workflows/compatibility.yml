@@ -24,6 +24,6 @@ jobs:
       - uses: actions/checkout@v5
       - run: sw_vers && uname -m && swift --version
       - run: swift test
-      - run: Scripts/build-probe.sh universal
+      - run: Scripts/build.sh probe universal
       - run: lipo -archs "build/Loudmouth Probe.app/Contents/MacOS/LoudmouthProbe"
       - run: Scripts/ci-real-app.sh

@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 seconds=120
 if [[ ${1:-} =~ ^[0-9]+$ ]]; then seconds=$1; shift; fi
 app="$PWD/build/Loudmouth Probe.app"
-[[ -d $app ]] || { echo "Run Scripts/build-probe.sh first." >&2; exit 1; }
+[[ -d $app ]] || { echo "Run Scripts/build.sh probe first." >&2; exit 1; }
 if pgrep -xq LoudmouthProbe; then echo "The probe is already running." >&2; exit 1; fi
 
 out="build/measure-$(date +%Y%m%d-%H%M%S)"

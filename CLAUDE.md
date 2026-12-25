@@ -8,3 +8,5 @@
 - Do not copy code from FineTune (GPL). This project is MIT.
 - Interface text is English, sentence case, no em dashes.
 - `swift test` runs without audio permission. Check real sound with `Scripts/measure.sh`.
+- `Scripts/build.sh` builds the app. The Preview workflow draws the panel and the settings; look at them after changing a view.
+- The panel's code never calls Core Audio. It goes through `AudioEngine` and `SoundBoard`, which listens only while the panel is open.
