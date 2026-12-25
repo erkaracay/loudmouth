@@ -33,7 +33,11 @@ sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
 killall tccd
 sleep 1
 probe loud.log --app proc:afplay --volume 400 --minutes 0.17 --every 3
-sleep 11; finish; cat loud.log
+sleep 5
+sample LoudmouthProbe 1 -file sample.txt >/dev/null 2>&1; grep -A45 "loudmouth.audio" sample.txt | cut -c1-170 | head -50
+for db in ~/Library "/Library"; do echo "$db"; sudo sqlite3 "$db/Application Support/com.apple.TCC/TCC.db" "SELECT service, client, client_type, auth_value, auth_reason, auth_version FROM access WHERE service LIKE '%Audio%' OR service LIKE '%Capture%' OR client LIKE '%loudmouth%'"; done
+sudo log show --last 20s --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS[c] "loudmouth"' | cut -c1-400 | tail -25
+finish; cat loud.log
 expect loud.log "started\(app: \"proc:afplay\"" "takes over the app's sound"
 expect loud.log "peak 0\.99[0-9] limiter 0\.9" "boosts it and limits it"
 expect loud.log "stopped" "hands it back"
