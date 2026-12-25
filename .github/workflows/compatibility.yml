@@ -2,7 +2,12 @@ name: Compatibility
 
 # Every macOS version and processor that GitHub offers. Run it by hand before a release:
 # macOS minutes count ten times while the repository is private.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      machines:
+        description: JSON list of machines
+        default: '["macos-15", "macos-15-intel", "macos-26-intel", "xcode-27"]'
 
 permissions:
   contents: read
@@ -12,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel, macos-26-intel, xcode-27]
+        os: ${{ fromJSON(inputs.machines) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

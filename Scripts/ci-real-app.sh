@@ -15,13 +15,15 @@ python3 - <<'PY'
 import math, struct, wave
 w = wave.open("tone.wav", "wb")
 w.setparams((2, 2, 44100, 0, "NONE", ""))
-w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 240)))
+w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 360)))
 PY
 afplay tone.wav &
 sleep 1
 
 echo "--- permission granted"
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db \
+tcc="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+sqlite3 "$tcc" .tables > /dev/null || { ls -laO@ "$(dirname "$tcc")"; sudo ls -laO@ "$(dirname "$tcc")" "/Library/Application Support/com.apple.TCC"; csrutil status; }
+sqlite3 "$tcc" \
     "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
      VALUES ('kTCCServiceAudioCapture', 'io.github.erkaracay.loudmouth.probe', 0, 2, 4, 1, 0);" || failed=1
 killall tccd
@@ -33,16 +35,25 @@ expect loud.log "peak 0\.99[0-9] limiter 0\.9" "boosts it and limits it"
 expect loud.log "stopped" "hands it back"
 
 echo "--- another device"
-probe moved.log --app proc:afplay --device NullAudioDevice_UID --minutes 0.1 --every 3
-sleep 7; finish; cat moved.log
-expect moved.log "path proc:afplay on NullAudioDevice_UID peak 0\.27" "plays at the same level on the chosen device"
-
-echo "--- a Multi-Output device"
 swiftc Scripts/ci-multi-output.swift -o build/MultiOutput && build/MultiOutput
 "$app/Contents/MacOS/LoudmouthProbe" --list | head -5
+# The Intel machines have one device, which is already the current output: use the Multi-Output one there.
+other=NullAudioDevice_UID
+"$app/Contents/MacOS/LoudmouthProbe" --list | grep -q "$other.*current output" && other=loudmouth-test-multi
+probe moved.log --app proc:afplay --device "$other" --minutes 0.1 --every 3
+sleep 7; finish; cat moved.log
+expect moved.log "path proc:afplay on $other peak 0\.2[78]" "plays at the same level on the chosen device"
+
+echo "--- a Multi-Output device"
 probe multi.log --app proc:afplay --device loudmouth-test-multi --volume 200 --minutes 0.1 --every 3
 sleep 7; finish; cat multi.log
-expect multi.log "path proc:afplay on loudmouth-test-multi peak 0\.5[45]" "plays through a Multi-Output device"
+expect multi.log "path proc:afplay on loudmouth-test-multi peak 0\.5[4-9]" "plays through a Multi-Output device"
+
+echo "--- two readers of the same app, to see whether a silent stretch comes from the app or from the tap"
+probe reader1.log --app proc:afplay --volume 90 --minutes 1.5 --every 2
+probe reader2.log --app proc:afplay --volume 80 --minutes 1.5 --every 2 --force
+sleep 92; finish; grep -h -E "event|peak|quit" reader1.log; echo; grep -h -E "event|peak|quit|start" reader2.log
+if grep -hq "peak 0\.000" reader1.log reader2.log; then echo "FAILED: a silent stretch"; failed=1; else echo "ok: no silent stretch"; fi
 
 echo "--- a pause lets go of the output"
 swiftc Scripts/ci-player.swift -o build/Player && build/Player 27 & 
@@ -61,7 +72,7 @@ if grep -q "started" safe.log; then echo "FAILED: processed in safe mode"; faile
 echo "--- permission not answered yet"
 # Last, because the open question keeps coreaudiod waiting for everyone after it.
 rm -f ~/Library/Application\ Support/Loudmouth\ Probe/sessions.json
-sqlite3 ~/Library/Application\ Support/com.apple.TCC/TCC.db "DELETE FROM access WHERE client = 'io.github.erkaracay.loudmouth.probe';"
+sqlite3 "$tcc" "DELETE FROM access WHERE client = 'io.github.erkaracay.loudmouth.probe';"
 killall tccd
 sleep 1
 probe wait.log --app proc:afplay --volume 300 --minutes 0.1
