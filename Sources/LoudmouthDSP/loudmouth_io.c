@@ -9,6 +9,12 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#if defined(__x86_64__)
+#define NO_DENORMALS FE_DFL_DISABLE_SSE_DENORMS_ENV
+#else
+#define NO_DENORMALS FE_DFL_DISABLE_DENORMS_ENV
+#endif
+
 struct lm_io {
     lm_dsp *dsp;
     uint32_t left, right;
@@ -76,7 +82,7 @@ static OSStatus io_proc(AudioObjectID device, const AudioTimeStamp *now, const A
         // Fading tails reach numbers so small that Intel processors slow down on them.
         fenv_t before;
         fegetenv(&before);
-        fesetenv(FE_DFL_DISABLE_DENORMS_ENV);
+        fesetenv(NO_DENORMALS);
         lm_dsp_process(io->dsp, in, channels > 1 ? in + 1 : in, channels,
                        out_l, out_r, stride_l, stride_r, frames);
         fesetenv(&before);
