@@ -3,13 +3,18 @@ import SwiftUI
 
 /// The widths every row shares, so the columns line up.
 enum Column {
-    static let panel: CGFloat = 680
+    static let panel: CGFloat = 760
     static let icon: CGFloat = 24
-    static let name: CGFloat = 132
+    static let name: CGFloat = 148
     static let button: CGFloat = 28
     static let value: CGFloat = 44
-    static let choice: CGFloat = 156
+    static let choice: CGFloat = 150
+    static let boost: CGFloat = 52
     static let gap: CGFloat = 8
+    /// Where the icons end, past the meter.
+    static let inset = MeterView.size.width + gap + icon + gap
+    /// The device pop-up of a system row spans the last columns.
+    static let end = choice + gap + boost + gap + button
 }
 
 struct PanelView: View {
@@ -117,7 +122,7 @@ private struct SystemRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let output = model.output {
-                DeviceRow(name: "Output", icon: "hifispeaker", device: output, devices: model.state.outputs,
+                DeviceRow(name: "Output", icon: "hifispeaker", device: output, devices: model.state.outputs, meters: model.meters,
                           setVolume: { model.setVolume($0, of: output, .output) },
                           toggleMute: { model.setMuted(!(output.muted ?? false), of: output, .output) },
                           choose: { model.choose($0, for: .output) })
@@ -139,6 +144,8 @@ private struct SystemRows: View {
         let volume = model.alertVolume ?? 1
         let follows = model.effectsFollowOutput
         return RowLayout(icon: Image(systemName: "bell"), name: "Sound Effects") {
+            Color.clear
+        } mute: {
             MuteButton(name: "Sound Effects", muted: model.alertsMuted) { model.toggleAlerts() }
         } slider: {
             LevelSlider(position: Double(volume), active: !model.alertsMuted, label: "Sound Effects volume", value: VolumeScale.text(Double(volume))) {
@@ -160,9 +167,10 @@ private struct SystemRows: View {
 }
 
 /// The columns of a row. The last one spans the choice and the button beside it.
-private struct RowLayout<Mute: View, Level: View, Value: View, End: View>: View {
+private struct RowLayout<Meter: View, Mute: View, Level: View, Value: View, End: View>: View {
     let icon: Image
     let name: String
+    @ViewBuilder let meter: Meter
     @ViewBuilder let mute: Mute
     @ViewBuilder let slider: Level
     @ViewBuilder let value: Value
@@ -170,12 +178,13 @@ private struct RowLayout<Mute: View, Level: View, Value: View, End: View>: View 
 
     var body: some View {
         HStack(spacing: Column.gap) {
+            meter.frame(width: MeterView.size.width, height: MeterView.size.height)
             icon.font(.system(size: 16)).frame(width: Column.icon).accessibilityHidden(true)
             Text(name).lineLimit(1).frame(width: Column.name, alignment: .leading)
             mute.frame(width: Column.button)
             slider
             value.font(.system(size: 13)).monospacedDigit().lineLimit(1).frame(width: Column.value, alignment: .trailing)
-            end.frame(width: Column.choice + Column.gap + Column.button, alignment: .leading)
+            end.frame(width: Column.end, alignment: .leading)
         }
         .frame(height: 36)
     }
@@ -187,6 +196,7 @@ private struct DeviceRow: View {
     let device: SoundState.Device
     let devices: [SoundState.Device]
     var microphone = false
+    var meters: Meters?
     let setVolume: (Float) -> Void
     let toggleMute: () -> Void
     let choose: (String) -> Void
@@ -195,6 +205,8 @@ private struct DeviceRow: View {
         let volume = Double(device.volume ?? 1)
         let muted = device.muted ?? false
         RowLayout(icon: Image(systemName: icon), name: name) {
+            if let meters { MeterView(meters: meters, key: Meters.device(device.id)) } else { Color.clear }
+        } mute: {
             MuteButton(name: name, muted: muted, microphone: microphone, action: toggleMute).disabled(device.muted == nil)
         } slider: {
             LevelSlider(position: volume, active: !muted, label: name + " volume", value: muted ? "Muted" : VolumeScale.text(volume)) { position, _ in
@@ -238,6 +250,7 @@ private struct DeviceHeading: View {
     var body: some View {
         let volume = Double(device.volume ?? 1)
         HStack(spacing: Column.gap) {
+            MeterView(meters: model.meters, key: Meters.device(device.id))
             Text(device.name).fontWeight(.semibold).lineLimit(1)
                 .frame(width: Column.icon + Column.name + Column.button + Column.gap * 2, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
@@ -247,7 +260,7 @@ private struct DeviceHeading: View {
             .disabled(device.volume == nil)
             Text(device.volume == nil ? "" : VolumeScale.text(volume)).font(.system(size: 13)).monospacedDigit()
                 .frame(width: Column.value, alignment: .trailing)
-            Color.clear.frame(width: Column.choice + Column.gap + Column.button, height: 1)
+            Color.clear.frame(width: Column.end, height: 1)
         }
         .frame(height: 32)
     }
@@ -269,13 +282,14 @@ private struct AppRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Column.gap) {
-                Image(nsImage: Icons.icon(row.path)).frame(width: Column.icon).accessibilityHidden(true)
-                name.frame(width: Column.name, alignment: .leading)
+                MeterView(meters: model.meters, key: row.id)
+                heading
                 MuteButton(name: row.name, muted: row.saved.muted) { model.edit(row) { $0.muted.toggle() } }
                 slider
                 Text(row.saved.muted ? "Muted" : VolumeScale.text(volume)).font(.system(size: 13)).monospacedDigit().lineLimit(1)
                     .frame(width: Column.value, alignment: .trailing)
                 equalizer
+                boost
                 if model.state.outputs.count > 1 { route }
             }
             .frame(height: 36)
@@ -284,13 +298,34 @@ private struct AppRow: View {
                     Text(reason).font(.system(size: 13)).foregroundStyle(palette.dim)
                     TextButton("Try again") { model.retry(row.id) }
                 }
-                .padding(.leading, Column.icon + Column.gap)
+                .padding(.leading, Column.inset)
             }
             if open { EQView(model: model, row: row).transition(.opacity) }
         }
     }
 
     private var volume: Double { Double(min(row.saved.volume, model.saved.maximumBoost)) }
+
+    /// The icon and the name open the EQ.
+    private var heading: some View {
+        Button {
+            withAnimation(still ? nil : .easeOut(duration: 0.15)) { model.editing = open ? nil : row.id }
+        } label: {
+            HStack(spacing: Column.gap) {
+                Image(nsImage: Icons.icon(row.path)).frame(width: Column.icon)
+                name.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.dim)
+                    .frame(width: 10)
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 32)
+        }
+        .buttonStyle(QuietButton())
+        .padding(.horizontal, -4)
+        .frame(width: Column.icon + Column.gap + Column.name)
+        .accessibilityLabel(row.name + (status.map { ", " + $0 } ?? ""))
+        .accessibilityHint(open ? "Closes the EQ" : "Opens the EQ")
+    }
 
     /// The status goes beside the name, or under it when the name is long.
     private var name: some View {
@@ -320,17 +355,31 @@ private struct AppRow: View {
     }
 
     private var equalizer: some View {
-        let text = !row.saved.eqOn ? "Off" : row.saved.bands != nil ? "Edited" : row.saved.preset
-        let width = model.state.outputs.count > 1 ? Column.choice : Column.choice + Column.gap + Column.button
-        return Button {
-            withAnimation(still ? nil : .easeOut(duration: 0.15)) { model.editing = open ? nil : row.id }
-        } label: {
-            PopUpLabel(text: text, up: open)
+        let app = row.saved
+        let text = !app.eqOn ? "Off" : app.bands != nil ? app.preset + ", edited" : app.preset
+        return PopUp(accessibilityLabel: "EQ for \(row.name), \(text)", choices: {
+            [Choice(title: "Off", selected: !app.eqOn) { model.edit(row) { $0.eqOn = false } }]
+                + model.saved.presets.all.map { preset in
+                    Choice(title: preset.name, selected: app.eqOn && preset.name == app.preset) { model.choosePreset(preset.name, for: row) }
+                }
+        }) { PopUpLabel(text: text) }
+            .frame(width: model.state.outputs.count > 1 ? Column.choice : Column.choice + Column.gap + Column.button)
+            .help("EQ preset")
+    }
+
+    private var boost: some View {
+        let on = row.saved.boost
+        return Button { model.edit(row) { $0.boost.toggle() } } label: {
+            Text("Boost").font(.system(size: 13)).fixedSize()
+                .foregroundStyle(on ? palette.onFill : palette.ink)
+                .frame(width: Column.boost, height: 24)
+                .background(on ? palette.fill : palette.track, in: RoundedRectangle(cornerRadius: 4))
+                .contentShape(Rectangle())
         }
-        .buttonStyle(QuietButton(filled: open))
-        .frame(width: width)
-        .help("EQ")
-        .accessibilityLabel("EQ for \(row.name), \(text)")
+        .buttonStyle(.plain)
+        .help("Makes quiet parts louder")
+        .accessibilityLabel("Boost \(row.name)")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var route: some View {

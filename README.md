@@ -7,7 +7,9 @@ A Mac menu bar app that gives every app its own volume. Turn the browser down, p
 ## What it does
 
 - Sets the volume of each app, or mutes it
-- Boosts an app up to 4x, with a limiter that stops loud parts from clipping
+- Turns an app up to 4x, with a limiter that stops loud parts from clipping
+- Raises the quiet parts of an app with one Boost button
+- Shows each app's level while the panel is open
 - Shapes each app's sound with a 10-band EQ. Edit the presets or save your own
 - Plays an app on a different output than the rest of the Mac, and brings it back there when the device reconnects
 - Changes the output, input and alert volume and their devices from the same panel

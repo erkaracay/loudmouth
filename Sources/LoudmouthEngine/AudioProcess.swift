@@ -9,7 +9,7 @@ public struct AudioProcess: Equatable {
         public let name: String
         /// The app, for its icon. Nil for a command-line tool.
         public let appPath: String?
-        /// A part of macOS that is not an app, such as the one that plays alert sounds.
+        /// Not an app the user knows, such as the part of macOS that plays alert sounds or another audio app's driver.
         public let isSystemService: Bool
     }
 
@@ -65,7 +65,15 @@ final class ProcessList {
             ?? bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String
             ?? fallback
         return AudioProcess.Owner(id: bundle?.bundleIdentifier ?? folder, name: name.isEmpty ? fallback : name,
-                                  appPath: folder, isSystemService: false)
+                                  appPath: folder,
+                                  isSystemService: isInTheBackground(folder, bundle?.infoDictionary ?? [:]))
+    }
+
+    /// Menu bar apps are LSUIElement and do belong in the list.
+    static func isInTheBackground(_ folder: String, _ info: [String: Any]) -> Bool {
+        if folder.contains("/Library/Audio/Plug-Ins/") { return true }
+        let value = info["LSBackgroundOnly"]
+        return (value as? Bool) ?? ["1", "YES", "true"].contains(value as? String ?? "")
     }
 
     private static func path(of pid: pid_t) -> String? {

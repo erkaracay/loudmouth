@@ -19,6 +19,7 @@ typedef struct {
     float gain;
     float preamp;
     bool eq_on;
+    bool boost;
     coefs eq[LM_BANDS];
 } target;
 
@@ -56,6 +57,15 @@ struct lm_dsp {
     memory mem[LM_BANDS][2];
     bool eq_running;
     uint32_t coef_wait;
+
+    // Boost follows the level and lifts what is below it.
+    bool boost_running;
+    float level;               // mean square
+    float level_up, level_down;
+    float boost, boost_to;
+    float boost_up;
+    uint32_t boost_wait;
+
     uint32_t quiet;
     bool resting;
     limiter lim;
@@ -114,6 +124,7 @@ float lm_preamp_db(const float *bands, double rate) {
 
 static void fill(target *t, const lm_params *p, double rate) {
     t->gain = clamp(p->gain, 0, 4);
+    t->boost = p->boost;
     t->eq_on = false;
     t->preamp = 1;
     for (int i = 0; i < LM_BANDS; i++) {
@@ -197,7 +208,12 @@ lm_dsp *lm_dsp_create(double rate, const lm_params *initial) {
     d->preamp = d->slots[0].preamp;
     memcpy(d->eq, d->slots[0].eq, sizeof d->eq);
     d->eq_running = d->slots[0].eq_on;
+    d->boost_running = d->slots[0].boost;
+    d->boost = d->boost_to = 1;
     d->smooth = 1 - (float)exp(-1 / (rate * 0.010));
+    d->level_up = 1 - (float)exp(-1 / (rate * 0.005));
+    d->level_down = 1 - (float)exp(-1 / (rate * 0.100));
+    d->boost_up = 1 - (float)exp(-1 / (rate * 0.300));
     d->coef_smooth = 1 - (float)exp(-COEF_STEP / (rate * 0.010));
     atomic_init(&d->reduction, 1.0f);
     return d;
@@ -247,6 +263,27 @@ static bool step_coefs(lm_dsp *d, const target *t) {
     return settled;
 }
 
+// 3 dB for everything and up to 9 dB more for what is quiet. Hiss and near silence are not lifted
+// further. Loud sound is left to the limiter.
+static float boost_for(float level) {
+    float db = 10 * log10f(level + 1e-12f);
+    float lift = clamp((-10 - db) * 0.6f, 0, 9) * clamp((db + 75) / 20, 0, 1);
+    return powf(10, (3 + lift) / 20);
+}
+
+static void raise_peak(lm_dsp *d, float peak) {
+    if (peak > atomic_load_explicit(&d->peak, memory_order_relaxed))
+        atomic_store_explicit(&d->peak, peak, memory_order_relaxed);
+}
+
+void lm_dsp_listen(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in_stride, uint32_t frames) {
+    float peak = 0;
+    for (uint32_t i = 0; i < frames; i++) {
+        peak = fmaxf(peak, fmaxf(fabsf(in_l[i * in_stride]), fabsf(in_r[i * in_stride])));
+    }
+    raise_peak(d, clamp(peak, 0, 1));
+}
+
 void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in_stride,
                     float *out_l, float *out_r, uint32_t out_stride_l, uint32_t out_stride_r,
                     uint32_t frames) {
@@ -255,6 +292,7 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
     }
     const target *t = &d->slots[d->reading];
     if (t->eq_on) d->eq_running = true;
+    if (t->boost) d->boost_running = true;
     atomic_fetch_add_explicit(&d->frames, frames, memory_order_relaxed);
 
     bool silent = true;
@@ -271,6 +309,9 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
         d->preamp = t->preamp;
         memcpy(d->eq, t->eq, sizeof d->eq);
         d->eq_running = t->eq_on;
+        d->boost_running = t->boost;
+        d->level = 0;
+        d->boost = d->boost_to = 1;
         for (uint32_t i = 0; i < frames; i++) {
             out_l[i * out_stride_l] = 0;
             if (out_r) out_r[i * out_stride_r] = 0;
@@ -311,9 +352,27 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
         d->preamp += (t->preamp - d->preamp) * d->smooth;
         if (fabsf(t->gain - d->gain) < 1e-5f) d->gain = t->gain;
         if (fabsf(t->preamp - d->preamp) < 1e-5f) d->preamp = t->preamp;
-        float g = d->gain * d->preamp;
-        x *= g;
-        y *= g;
+        x *= d->preamp;
+        y *= d->preamp;
+
+        if (d->boost_running) {
+            float now = 0.5f * (x * x + y * y);
+            d->level += (now - d->level) * (now > d->level ? d->level_up : d->level_down);
+            if (d->boost_wait == 0) {
+                d->boost_wait = COEF_STEP;
+                d->boost_to = t->boost ? boost_for(d->level) : 1;
+                if (!t->boost && fabsf(d->boost - 1) < 1e-4f) {
+                    d->boost = 1;
+                    d->boost_running = false;
+                }
+            }
+            d->boost_wait--;
+            d->boost += (d->boost_to - d->boost) * (d->boost_to < d->boost ? d->smooth : d->boost_up);
+            x *= d->boost;
+            y *= d->boost;
+        }
+        x *= d->gain;
+        y *= d->gain;
 
         reduction = fminf(reduction, limiter_step(&d->lim, &x, &y));
         peak = fmaxf(peak, fmaxf(fabsf(x), fabsf(y)));
@@ -326,8 +385,7 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
         }
     }
 
-    if (peak > atomic_load_explicit(&d->peak, memory_order_relaxed))
-        atomic_store_explicit(&d->peak, peak, memory_order_relaxed);
+    raise_peak(d, peak);
     if (reduction < atomic_load_explicit(&d->reduction, memory_order_relaxed))
         atomic_store_explicit(&d->reduction, reduction, memory_order_relaxed);
 

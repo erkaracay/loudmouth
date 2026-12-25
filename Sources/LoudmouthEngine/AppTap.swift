@@ -12,6 +12,8 @@ final class AppTap {
         case checkAccess
         /// Listens in the same way, until an app that has been silent for a long time is heard again.
         case wait
+        /// Listens in the same way, only to show the level while the panel is open.
+        case meter
         case play
     }
 

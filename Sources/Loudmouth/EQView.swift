@@ -8,7 +8,6 @@ struct EQView: View {
     private enum Naming { case new, rename }
     @State private var naming: Naming?
     @State private var draft = ""
-    @State private var touched: Int?
     @FocusState private var typing: Bool
     @Environment(\.palette) private var palette
 
@@ -26,35 +25,60 @@ struct EQView: View {
             }
             .font(.system(size: 13))
             .frame(height: 28)
-            sliders.padding(.top, 12)
-            HStack(spacing: 0) {
-                ForEach(0..<10, id: \.self) { i in
-                    Text(touched == i ? decibels(bands[i]) : Self.feet[i]).frame(maxWidth: .infinity)
-                }
+            labels("dB") { i in
+                Text(decibels(bands[i])).foregroundStyle(bands[i] == 0 || !row.saved.eqOn ? palette.dim : palette.ink)
             }
-            .font(.system(size: 12))
-            .monospacedDigit()
-            .foregroundStyle(palette.dim)
-            .padding(.top, 6)
-            .accessibilityHidden(true)
+            .padding(.top, 10)
+            HStack(spacing: 0) {
+                scale
+                sliders
+            }
+            .frame(height: Self.height)
+            .padding(.vertical, 4)
+            labels("Hz") { Text(Self.feet[$0]) }
         }
-        .padding(EdgeInsets(top: 10, leading: Column.icon + Column.gap, bottom: 14, trailing: 0))
+        .padding(EdgeInsets(top: 6, leading: Column.inset, bottom: 14, trailing: 0))
+    }
+
+    private static let height: CGFloat = 112
+    /// 12 dB, as a share of the height. The rest is room for the handle.
+    private static let reach: CGFloat = 0.46
+    private static let scaleWidth: CGFloat = 28
+
+    /// A line of small text with one item per band, and its unit on the left.
+    private func labels<Item: View>(_ unit: String, _ item: @escaping (Int) -> Item) -> some View {
+        HStack(spacing: 0) {
+            Text(unit).frame(width: Self.scaleWidth, alignment: .leading)
+            ForEach(0..<10, id: \.self) { item($0).frame(maxWidth: .infinity) }
+        }
+        .font(.system(size: 12))
+        .monospacedDigit()
+        .foregroundStyle(palette.dim)
+        .accessibilityHidden(true)
+    }
+
+    private var scale: some View {
+        ZStack(alignment: .leading) {
+            ForEach([12, 0, -12], id: \.self) { value in
+                Text(decibels(Float(value))).offset(y: -CGFloat(value) / 12 * Self.height * Self.reach)
+            }
+        }
+        .font(.system(size: 11))
+        .monospacedDigit()
+        .foregroundStyle(palette.dim)
+        .frame(width: Self.scaleWidth, height: Self.height, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     private var bands: [Float] { model.bands(of: row) }
 
     private func decibels(_ value: Float) -> String {
-        (value > 0 ? "+" : "") + (value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value))
+        (value > 0 ? "+" : value < 0 ? "\u{2212}" : "") + (value == value.rounded() ? String(Int(abs(value))) : String(format: "%.1f", abs(value)))
     }
 
     // MARK: - Presets
 
     @ViewBuilder private var presetLine: some View {
-        PopUp(filled: true, accessibilityLabel: "Preset, \(preset)", choices: {
-            presets.all.map { item in Choice(title: item.name, selected: item.name == preset) { model.choosePreset(item.name, for: row) } }
-        }) { PopUpLabel(text: preset) }
-            .frame(width: 170)
-        if row.saved.bands != nil { Text("Edited").foregroundStyle(palette.dim) }
         Spacer(minLength: 0)
         HStack(spacing: 0) {
             if row.saved.bands != nil {
@@ -64,8 +88,8 @@ struct EQView: View {
             } else if presets.isEdited(preset) {
                 TextButton("Restore original") { model.restorePreset(preset) }
             } else if !presets.isBuiltIn(preset) {
-                TextButton("Rename") { begin(.rename, preset) }
-                TextButton("Delete") { model.deletePreset(preset) }
+                TextButton("Rename preset") { begin(.rename, preset) }
+                TextButton("Delete preset") { model.deletePreset(preset) }
             }
         }
         .padding(.trailing, -8)
@@ -116,7 +140,7 @@ struct EQView: View {
                             RoundedRectangle(cornerRadius: 2)
                                 .fill(row.saved.eqOn ? palette.fill : palette.idle)
                                 .frame(width: 18, height: 8)
-                                .offset(y: -CGFloat(bands[i]) / 12 * space.size.height * 0.46)
+                                .offset(y: -CGFloat(bands[i]) / 12 * space.size.height * Self.reach)
                         }
                         .frame(maxWidth: .infinity)
                         .modifier(BandKeys(name: Self.names[i], value: decibels(bands[i]) + " dB") { model.setBand(i, bands[i] + $0, of: row) })
@@ -127,13 +151,10 @@ struct EQView: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { drag in
                     let i = min(max(Int(drag.location.x / space.size.width * 10), 0), 9)
-                    let value = Float((0.5 - drag.location.y / space.size.height) / 0.46 * 12)
-                    touched = i
+                    let value = Float((0.5 - drag.location.y / space.size.height) / Self.reach * 12)
                     model.setBand(i, abs(value) < 0.7 ? 0 : value, of: row)
-                }
-                .onEnded { _ in touched = nil })
+                })
         }
-        .frame(height: 112)
         .opacity(row.saved.eqOn ? 1 : 0.45)
     }
 }

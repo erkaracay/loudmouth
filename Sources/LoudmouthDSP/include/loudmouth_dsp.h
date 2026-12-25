@@ -30,6 +30,7 @@ typedef struct {
     float gain;             // 0 is silent, 1 is unchanged, 4 is the loudest boost
     bool eq_on;
     float bands[LM_BANDS];  // dB, -12 to 12
+    bool boost;             // raises the quiet parts, before the gain
 } lm_params;
 
 typedef struct {
@@ -59,6 +60,9 @@ void lm_dsp_process(lm_dsp *dsp,
                     const float *in_l, const float *in_r, uint32_t in_stride,
                     float *out_l, float *_Nullable out_r, uint32_t out_stride_l, uint32_t out_stride_r,
                     uint32_t frames);
+
+// Audio thread. Notes the level of a sound that is not played, for a meter.
+void lm_dsp_listen(lm_dsp *dsp, const float *in_l, const float *in_r, uint32_t in_stride, uint32_t frames);
 
 #if defined(__APPLE__)
 typedef struct lm_io lm_io;

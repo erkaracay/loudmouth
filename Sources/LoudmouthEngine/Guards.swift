@@ -29,6 +29,7 @@ struct RebuildGuard {
     }
 
     mutating func reset(_ app: String) { builds[app] = nil }
+    mutating func reset(_ app: String, for reason: String) { builds[app]?[reason] = nil }
 }
 
 /// Decides what to do when an app plays but its tap delivers only zeros.

@@ -18,7 +18,7 @@ func fail(_ text: String) -> Never {
 let usage = """
 LoudmouthProbe --list
 LoudmouthProbe --app <bundle id> [--volume 0-400] [--mute] [--eq "4,3,1,0,-1,0,1,2,3,3"]
-               [--device <uid>] [--minutes <n>] [--every <seconds>] [--force]
+               [--boost] [--device <uid>] [--minutes <n>] [--every <seconds>] [--force]
 Repeat --app to adjust several apps. The options after an --app belong to it.
 With no --app the engine runs with nothing to do.
 """
@@ -65,6 +65,7 @@ while !arguments.isEmpty {
         guard percent <= 400 else { fail("--volume goes up to 400.") }
         change(option) { $0.volume = Float(percent / 100) }
     case "--mute": change(option) { $0.muted = true }
+    case "--boost": change(option) { $0.boost = true }
     case "--eq":
         let text = next(option)
         let bands = text.split(separator: ",").compactMap { Float($0.trimmingCharacters(in: .whitespaces)) }

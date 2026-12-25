@@ -62,4 +62,23 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(Planner.changes(from: [old], to: [faster]), [.stop("music"), .start(faster)])
         XCTAssertEqual(Planner.changes(from: [old], to: []), [.stop("music")])
     }
+
+    func testAMeterListensOnlyToAppsThatPlayAndMakesWayForAnAdjustment() {
+        func metered(_ settings: [String: AppSettings], playing: Bool = true) -> [Planner.Path] {
+            Planner.paths(apps: [.init(id: "music", processes: [3], playing: playing)], settings: settings, devices: [headphones],
+                          defaultUID: "xm6", lingering: [], suspended: [], metered: ["music"])
+        }
+        let listening = Planner.Path(app: "music", processes: [3], device: headphones, meterOnly: true)
+        XCTAssertEqual(metered([:]), [listening])
+        XCTAssertEqual(metered([:], playing: false), [])
+        let adjusted = metered(["music": AppSettings(volume: 0.5)])
+        XCTAssertEqual(adjusted.map(\.meterOnly), [false])
+        XCTAssertEqual(Planner.changes(from: [listening], to: adjusted), [.stop("music"), .start(adjusted[0])])
+    }
+
+    func testDriversAndBackgroundPartsAreNotApps() {
+        XCTAssertTrue(ProcessList.isInTheBackground("/Library/Audio/Plug-Ins/HAL/ARK.driver/Contents/Resources/ARK.app", [:]))
+        XCTAssertTrue(ProcessList.isInTheBackground("/Applications/A.app", ["LSBackgroundOnly": true]))
+        XCTAssertFalse(ProcessList.isInTheBackground("/Applications/A.app", ["LSUIElement": true]))
+    }
 }

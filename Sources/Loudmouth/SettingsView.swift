@@ -36,8 +36,8 @@ private struct SettingsContent: View {
             .padding(.vertical, 16)
             rule
             VStack(alignment: .leading, spacing: 8) {
-                line("Maximum boost") {
-                    Segments(label: "Maximum boost", items: [2, 3, 4], name: { "\(Int($0))x" }, selected: model.saved.maximumBoost) { model.setMaximumBoost($0) }
+                line("Loudest volume") {
+                    Segments(label: "Loudest volume", items: [2, 3, 4], name: { "\(Int($0))x" }, selected: model.saved.maximumBoost) { model.setMaximumBoost($0) }
                 }
                 line("") { note("Above 100%, a limiter keeps loud peaks from distorting.") }
                 line("Audio access") {

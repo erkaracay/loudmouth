@@ -100,6 +100,8 @@ static OSStatus io_proc(AudioObjectID device, const AudioTimeStamp *now, const A
         lm_dsp_process(io->dsp, in, channels > 1 ? in + 1 : in, channels,
                        out_l, out_r, stride_l, stride_r, frames);
         fesetenv(&before);
+    } else {
+        lm_dsp_listen(io->dsp, in, channels > 1 ? in + 1 : in, channels, frames);
     }
     return noErr;
 }

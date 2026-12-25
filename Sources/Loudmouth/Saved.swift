@@ -12,12 +12,30 @@ struct SavedApp: Codable, Equatable {
     var preset = "Flat"
     /// Set while the curve differs from the preset.
     var bands: [Float]?
+    var boost = false
     var device: String?
     var hidden = false
 
     /// True when nothing but the name is worth keeping.
     var isUntouched: Bool {
         self == SavedApp(name: name, path: path) || self == SavedApp(name: name, path: path, eqOn: false)
+    }
+}
+
+extension SavedApp {
+    /// Settings from an earlier version lack what was added since.
+    init(from decoder: Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(name: try saved.decode(String.self, forKey: .name))
+        path = try saved.decodeIfPresent(String.self, forKey: .path)
+        volume = try saved.decodeIfPresent(Float.self, forKey: .volume) ?? volume
+        muted = try saved.decodeIfPresent(Bool.self, forKey: .muted) ?? muted
+        eqOn = try saved.decodeIfPresent(Bool.self, forKey: .eqOn) ?? eqOn
+        preset = try saved.decodeIfPresent(String.self, forKey: .preset) ?? preset
+        bands = try saved.decodeIfPresent([Float].self, forKey: .bands)
+        boost = try saved.decodeIfPresent(Bool.self, forKey: .boost) ?? boost
+        device = try saved.decodeIfPresent(String.self, forKey: .device)
+        hidden = try saved.decodeIfPresent(Bool.self, forKey: .hidden) ?? hidden
     }
 }
 
@@ -40,6 +58,9 @@ struct Saved: Codable, Equatable {
     /// The output when the panel was last open, to say what happened if it is gone the next time.
     var lastOutput: SoundName?
 
+    /// The app whose EQ is open in the panel.
+    var openApp: String?
+
     struct SoundName: Codable, Equatable {
         var id: String
         var name: String
@@ -47,7 +68,7 @@ struct Saved: Codable, Equatable {
 
     func engineSettings(for app: SavedApp) -> AppSettings {
         AppSettings(volume: min(app.volume, maximumBoost), muted: app.muted, eqOn: app.eqOn,
-                    bands: app.bands ?? presets.bands(app.preset), deviceUID: app.device)
+                    bands: app.bands ?? presets.bands(app.preset), boost: app.boost, deviceUID: app.device)
     }
 }
 

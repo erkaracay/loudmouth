@@ -30,8 +30,11 @@ final class Model {
     private(set) var alertVolume: Float?
     private(set) var alertsMuted = false
     var notice: String?
-    /// The app whose EQ is open.
-    var editing: String?
+    /// The app whose EQ is open. It stays open the next time.
+    var editing: String? {
+        get { saved.openApp }
+        set { change { $0.openApp = newValue } }
+    }
     /// Processing is off because Loudmouth crashed twice in a short time.
     private(set) var safeMode = false
 
@@ -39,7 +42,11 @@ final class Model {
     @ObservationIgnored private var engine: AudioEngine?
     @ObservationIgnored private var board: SoundBoard?
     @ObservationIgnored private var order: [String] = []
-    @ObservationIgnored private var limiterTimer: Timer?
+    @ObservationIgnored let meters = Meters()
+    @ObservationIgnored private var meterTimer: Timer?
+    @ObservationIgnored private var metered: Set<String> = []
+    @ObservationIgnored private var waitingForReport = false
+    @ObservationIgnored private var limited: [String: Date] = [:]
     /// Volumes moved here a moment ago. macOS reports them back late, which would make the handle jump.
     @ObservationIgnored private var moved: [String: (volume: Float, at: Date)] = [:]
     @ObservationIgnored private var isOpen = false
@@ -91,6 +98,7 @@ final class Model {
         case .allowed:
             access = .allowed
             change { $0.accessWorked = true }
+            chooseMeters()
         case .coreAudioNotAnswering:
             notAnswering = true
         case .coreAudioAnsweringAgain:
@@ -106,34 +114,56 @@ final class Model {
         order = []
         board?.open { [weak self] state in DispatchQueue.main.async { self?.update(state) } }
         AlertVolume.read { [weak self] in self?.alertVolume = $0 }
-        // Only while the panel is open, for the word "Limiting".
-        limiterTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkLimiter() }
+        // Only while the panel is open, for the levels and the word "Limiting".
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.readLevels() }
+        meterTimer?.tolerance = 0.01
     }
 
     func panelClosed() {
         isOpen = false
         board?.close()
-        limiterTimer?.invalidate()
-        limiterTimer = nil
+        meterTimer?.invalidate()
+        meterTimer = nil
+        chooseMeters()
+        meters.clear()
+        limited = [:]
         limiting = []
-        editing = nil
         if let output { change { $0.lastOutput = .init(id: output.id, name: output.name) } }
         // Apps that were only looked at do not need a place in the settings.
         change { saved in saved.apps = saved.apps.filter { !$0.value.isUntouched } }
     }
 
-    private func checkLimiter() {
-        guard rows.contains(where: { $0.playing && $0.saved.volume > 1 }) else {
-            if !limiting.isEmpty { limiting = [] }
-            return
-        }
+    /// Asks for levels only once macOS has let Loudmouth hear an app, so opening the panel never brings up the question.
+    private func chooseMeters() {
+        let wanted = isOpen && access == .allowed ? Set(rows.filter(\.playing).map(\.id)) : []
+        guard wanted != metered else { return }
+        metered = wanted
+        engine?.meter(wanted)
+    }
+
+    private func readLevels() {
+        guard !waitingForReport, !metered.isEmpty || !meters.areEmpty else { return }
+        waitingForReport = true
         engine?.report { [weak self] reports in
-            let now = Set(reports.filter { $0.limiterGain < 0.98 }.map(\.app))
-            DispatchQueue.main.async {
-                guard let self, self.isOpen, now != self.limiting else { return }
-                self.limiting = now
-            }
+            DispatchQueue.main.async { self?.show(reports) }
         }
+    }
+
+    private func show(_ reports: [AudioEngine.PathReport]) {
+        waitingForReport = false
+        guard isOpen else { return }
+        var levels: [String: Float] = [:]
+        let now = Date()
+        for report in reports {
+            levels[report.app] = report.peak
+            levels[Meters.device(report.device)] = max(levels[Meters.device(report.device)] ?? 0, report.peak)
+            if report.limiterGain < 0.98 { limited[report.app] = now }
+        }
+        meters.show(levels)
+        // A word that came and went with each beat would be hard to read.
+        limited = limited.filter { now.timeIntervalSince($0.value) < 1 }
+        let words = Set(limited.keys)
+        if words != limiting { limiting = words }
     }
 
     func update(_ new: SoundState) {
@@ -155,6 +185,7 @@ final class Model {
             order.append(app.id)
         }
         if new != state { state = new }
+        chooseMeters()
     }
 
     var output: SoundState.Device? { state.outputs.first { $0.id == state.output } }
@@ -310,6 +341,7 @@ final class Model {
     func summary(of app: SavedApp) -> String {
         var parts: [String] = []
         if app.muted { parts.append("Muted") } else if app.volume != 1 { parts.append(VolumeScale.text(Double(app.volume))) }
+        if app.boost { parts.append("Boost") }
         if app.eqOn, app.bands != nil || app.preset != "Flat" { parts.append(app.bands == nil ? app.preset : app.preset + ", edited") }
         if let device = app.device { parts.append(state.outputs.first { $0.id == device }?.name ?? "Another device") }
         return parts.joined(separator: ", ")

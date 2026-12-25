@@ -86,6 +86,34 @@ final class DSPTests: XCTestCase {
         }
     }
 
+    func testBoostLiftsQuietSoundMostAndGoesAwayAgain() {
+        func gain(_ level: Float) -> Float {
+            let dsp = make(AppSettings(boost: true))
+            defer { lm_dsp_destroy(dsp) }
+            let output = run(dsp, tone(1000, level, seconds: 3))
+            return 20 * log10(peak(output[(output.count / 2)...]) / level)
+        }
+        XCTAssertEqual(gain(0.03), 12, accuracy: 0.5)
+        XCTAssertEqual(gain(0.4), 3, accuracy: 0.7)
+        XCTAssertLessThan(gain(0.00003), 4)
+
+        let dsp = make(AppSettings(boost: true))
+        defer { lm_dsp_destroy(dsp) }
+        let input = tone(1000, 0.1, seconds: 2)
+        XCTAssertGreaterThan(peak(run(dsp, input)[(input.count / 2)...]), 0.2)
+        var off = AppSettings().params
+        lm_dsp_set(dsp, &off)
+        XCTAssertEqual(peak(run(dsp, input)[(input.count / 2)...]), 0.1, accuracy: 1e-4)
+    }
+
+    func testListeningNotesTheLevelWithoutPlaying() {
+        let dsp = make(AppSettings())
+        defer { lm_dsp_destroy(dsp) }
+        lm_dsp_listen(dsp, [0.1, -0.6], [0.2, 0.3], 1, 2)
+        XCTAssertEqual(lm_dsp_read_stats(dsp).peak, 0.6)
+        XCTAssertEqual(lm_dsp_read_stats(dsp).peak, 0)
+    }
+
     func testBrokenInputStaysHarmless() {
         let dsp = make(AppSettings(volume: 3, bands: [6, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
         defer { lm_dsp_destroy(dsp) }

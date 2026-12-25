@@ -67,7 +67,7 @@ enum Preview {
             for row in model.rows {
                 model.edit(row) { app in
                     switch row.id {
-                    case "music": (app.volume, app.preset) = (2.6, "Electronic")
+                    case "music": (app.volume, app.preset, app.boost) = (2.6, "Electronic", true)
                     case "safari": (app.volume, app.preset) = (0.7, "Rock")
                     default: (app.volume, app.preset, app.device) = (0.88, "Vocal", "mac")
                     }
@@ -76,6 +76,7 @@ enum Preview {
             var saved = SavedApp(name: "Podcasts", path: "/System/Applications/Podcasts.app")
             saved.volume = 0.9
             model.edit(.init(id: "podcasts", name: saved.name, path: saved.path, playing: false, saved: saved)) { $0.volume = 0.9 }
+            model.meters.show(["music": 0.8, "safari": 0.12, "facetime": 0.3, Meters.device("xm6"): 0.8, Meters.device("mac"): 0.3])
             change(model)
         }
     }

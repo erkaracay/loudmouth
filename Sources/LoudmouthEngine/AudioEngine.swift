@@ -31,6 +31,7 @@ public final class AudioEngine {
     public struct PathReport {
         public let app: String
         public let device: String
+        /// The loudest sample since the last report, 0 to 1.
         public let peak: Float
         /// 1 when the limiter is idle.
         public let limiterGain: Float
@@ -40,6 +41,7 @@ public final class AudioEngine {
     static let settleTime: TimeInterval = 0.1
     static let lingerTime: TimeInterval = 20
     static let answerTime: TimeInterval = 3
+    private static let meterReason = "meter"
 
     let queue = DispatchQueue(label: "loudmouth.audio", qos: .userInitiated)
     private let watch = DispatchQueue(label: "loudmouth.watch", qos: .utility)
@@ -51,6 +53,7 @@ public final class AudioEngine {
     private var paths: [String: AppTap] = [:]
     private var quietSince: [String: TimeInterval] = [:]
     private var suspended: Set<String> = []
+    private var metered: Set<String> = []
     private var rebuilds = RebuildGuard()
     private var hasAccess = false
     private var reconcilePending = false
@@ -113,6 +116,18 @@ public final class AudioEngine {
         }
     }
 
+    /// The apps whose level is on screen. The ones nobody adjusted are listened to for as long as
+    /// they are in this set, and are not changed.
+    public func meter(_ apps: Set<String>) {
+        queue.async { [self] in
+            guard apps != metered else { return }
+            // The user opened the panel, so this is not a loop.
+            for app in apps.subtracting(metered) { rebuilds.reset(app, for: Self.meterReason) }
+            metered = apps
+            scheduleReconcile()
+        }
+    }
+
     public func report(_ completion: @escaping ([PathReport]) -> Void) {
         queue.async { [self] in
             completion(paths.values.map { tap in
@@ -141,7 +156,7 @@ public final class AudioEngine {
 
     private func reconcile() {
         guard running else { return }
-        guard !settings.isEmpty || !paths.isEmpty else {
+        guard !settings.isEmpty || !paths.isEmpty || !metered.isEmpty else {
             removeListeners()
             return
         }
@@ -156,7 +171,7 @@ public final class AudioEngine {
                 apps: apps, settings: settings,
                 devices: outputs.map { .init(uid: $0.uid, sampleRate: $0.sampleRate) },
                 defaultUID: OutputDevice.defaultUID(),
-                lingering: lingering(apps, now: now), suspended: suspended)
+                lingering: lingering(apps, now: now), suspended: suspended, metered: metered)
 
             for change in Planner.changes(from: paths.values.map(\.path), to: wanted) {
                 switch change {
@@ -187,7 +202,7 @@ public final class AudioEngine {
     /// Paths outlive a short pause, so a track change does not tear everything down and up again.
     private func lingering(_ apps: [Planner.App], now: TimeInterval) -> Set<String> {
         var result: Set<String> = []
-        for app in paths.keys {
+        for (app, tap) in paths where !tap.path.meterOnly {
             let playing = apps.first { $0.id == app }?.playing ?? false
             if playing, let chosen = settings[app], !chosen.isDefault {
                 quietSince[app] = nil
@@ -204,6 +219,11 @@ public final class AudioEngine {
     }
 
     private func add(_ path: Planner.Path, _ output: OutputDevice, _ now: TimeInterval) {
+        if path.meterOnly {
+            guard rebuilds.allow(path.app, for: Self.meterReason, now: now) else { return }
+            _ = build(path, output, .meter, patience: SilencePlan.last)
+            return
+        }
         guard rebuilds.allow(path.app, for: path.device.uid, now: now) else {
             suspend(path.app, "Its audio had to be set up too many times in a short while.")
             return
@@ -231,7 +251,8 @@ public final class AudioEngine {
                 purpose: purpose, patience: patience, queue: queue,
                 heard: { [weak self] in self?.heard(app) }, silent: { [weak self] in self?.wentSilent(app) })
         } catch {
-            suspend(app, String(describing: error))
+            // Without a meter the app still plays as it should.
+            if purpose != .meter { suspend(app, String(describing: error)) }
             return false
         }
         if purpose == .play {
@@ -252,7 +273,7 @@ public final class AudioEngine {
     private func heard(_ app: String) {
         guard running, let tap = paths[app] else { return }
         switch tap.purpose {
-        case .checkAccess:
+        case .checkAccess, .meter:
             guard !hasAccess else { return }
             hasAccess = true
             onEvent(.allowed)
@@ -298,7 +319,7 @@ public final class AudioEngine {
         quietSince[app] = nil
         guard let tap = paths.removeValue(forKey: app) else { return }
         tap.stop()
-        if tap.purpose != .checkAccess { onEvent(.stopped(app: app)) }
+        if tap.purpose == .play || tap.purpose == .wait { onEvent(.stopped(app: app)) }
     }
 
     private func suspend(_ app: String, _ reason: String) {

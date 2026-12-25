@@ -57,6 +57,14 @@ final class SavedTests: XCTestCase {
         XCTAssertEqual(SavedStore(defaults).value, saved)
     }
 
+    func testSettingsFromAnEarlierVersionAreKept() throws {
+        var saved = Saved()
+        saved.apps["a"] = SavedApp(name: "A", volume: 2.5, preset: "Rock")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+        json["apps"] = ["a": ["name": "A", "volume": 2.5, "muted": false, "eqOn": true, "preset": "Rock", "hidden": false]]
+        XCTAssertEqual(try JSONDecoder().decode(Saved.self, from: JSONSerialization.data(withJSONObject: json)), saved)
+    }
+
     func testTheLargestBoostLimitsWhatWasSaved() {
         var saved = Saved()
         saved.maximumBoost = 2
@@ -105,6 +113,28 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(model.notice)
         model.update(state(["mac"], output: "mac"))
         XCTAssertEqual(model.notice, "XM6 disconnected. Output moved to MAC.")
+    }
+
+    func testTheOpenAppStaysOpenTheNextTime() {
+        let store = SavedStore(nil)
+        let model = Model(store: store, live: false)
+        model.update(state(["mac"], output: "mac"))
+        model.panelOpened()
+        model.editing = "a"
+        model.panelClosed()
+        XCTAssertEqual(Model(store: store, live: false).editing, "a")
+    }
+
+    func testMetersRiseAtOnceAndFallSlowly() {
+        XCTAssertEqual(Meters.height(of: 1), 1)
+        XCTAssertEqual(Meters.height(of: 0), 0)
+        XCTAssertEqual(Meters.height(of: 0.0631), 0.5, accuracy: 0.01)
+        let meters = Meters()
+        meters.show(["a": 1])
+        for _ in 0..<20 { meters.show([:]) }
+        XCTAssertFalse(meters.areEmpty)
+        for _ in 0..<10 { meters.show([:]) }
+        XCTAssertTrue(meters.areEmpty)
     }
 
     func testDeletingAPresetTakesItsAppsBackToFlat() {
