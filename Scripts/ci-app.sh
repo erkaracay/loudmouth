@@ -37,5 +37,6 @@ grep -qE "^[0-9-]{10} [0-9:.]{12} Loudmouth started" ~/Library/Logs/Loudmouth.lo
 say $? "writes the time"
 [[ -z $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i loudmouth) ]]
 say $? "no crash report"
+defaults read io.github.erkaracay.loudmouth | grep "Preferred Position"
 killall afplay
 exit $failed

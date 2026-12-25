@@ -50,32 +50,57 @@ struct MeterView: NSViewRepresentable {
 
     func updateNSView(_ view: MeterBar, context: Context) {
         view.key = key
-        view.track = NSColor(palette.track)
-        view.fill = NSColor(palette.fill)
-        view.needsDisplay = true
+        view.paint(track: NSColor(palette.track), fill: NSColor(palette.fill))
         meters.add(view)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: MeterBar, context: Context) -> CGSize? { Self.size }
 }
 
+/// Moves a layer instead of drawing, which is cheaper.
 final class MeterBar: NSView {
     var key = ""
-    var track = NSColor.clear
-    var fill = NSColor.clear
+    private let fill = CALayer()
     /// 0 to 1.
-    var level = 0.0 {
-        didSet { if abs(level - drawn) > 0.01 || (level == 0 && drawn != 0) { needsDisplay = true } }
-    }
-    private var drawn = 0.0
+    var level = 0.0 { didSet { place() } }
+    private var steps = -1
 
-    override func draw(_ dirty: NSRect) {
-        drawn = level
-        NSBezierPath(roundedRect: bounds, xRadius: 1, yRadius: 1).addClip()
-        track.setFill()
-        bounds.fill()
-        fill.setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height * level).fill()
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 1
+        layer?.masksToBounds = true
+        layer?.addSublayer(fill)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not used") }
+
+    func paint(track: NSColor, fill color: NSColor) {
+        withoutAnimation {
+            layer?.backgroundColor = track.cgColor
+            fill.backgroundColor = color.cgColor
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        steps = -1
+        place()
+    }
+
+    private func place() {
+        // Half a point is one pixel. A smaller move cannot be seen.
+        let steps = Int((bounds.height * 2 * level).rounded())
+        guard steps != self.steps else { return }
+        self.steps = steps
+        withoutAnimation { fill.frame = CGRect(x: 0, y: 0, width: bounds.width, height: CGFloat(steps) / 2) }
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
     }
 
     override func isAccessibilityElement() -> Bool { false }

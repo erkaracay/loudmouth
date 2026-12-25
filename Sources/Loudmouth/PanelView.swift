@@ -9,7 +9,7 @@ enum Column {
     static let button: CGFloat = 28
     static let value: CGFloat = 44
     static let choice: CGFloat = 150
-    static let boost: CGFloat = 52
+    static let boost: CGFloat = 36
     static let gap: CGFloat = 8
     /// Where the icons end, past the meter.
     static let inset = MeterView.size.width + gap + icon + gap
@@ -65,6 +65,7 @@ private struct PanelContent: View {
 
     private func list(_ groups: [Model.Group]) -> some View {
         VStack(spacing: 0) {
+            Headings()
             ForEach(groups) { group in
                 VStack(spacing: 0) {
                     if group.id != model.state.output { DeviceHeading(model: model, device: group.device) }
@@ -74,6 +75,30 @@ private struct PanelContent: View {
                 line
             }
         }
+    }
+}
+
+/// What the columns of the apps are.
+private struct Headings: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: Column.gap) {
+            Color.clear.frame(width: Column.inset + Column.name + Column.gap + Column.button, height: 1)
+            Text("Volume").frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: Column.value, height: 1)
+            HStack(spacing: Column.gap) {
+                Text("EQ").padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Boost").fixedSize().frame(width: Column.boost)
+                Color.clear.frame(width: Column.button, height: 1)
+            }
+            .frame(width: Column.end)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(palette.dim)
+        .padding(.top, 10)
+        .padding(.bottom, -6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -236,7 +261,7 @@ private struct DeviceChoice: View {
         if alone {
             Text(current).font(.system(size: 13)).foregroundStyle(palette.dim).lineLimit(1).padding(.leading, 8)
         } else {
-            PopUp(accessibilityLabel: label + ", " + current, choices: choices) { PopUpLabel(text: current) }
+            PopUp(filled: true, accessibilityLabel: label + ", " + current, choices: choices) { PopUpLabel(text: current) }
                 .help(current)
         }
     }
@@ -357,7 +382,7 @@ private struct AppRow: View {
     private var equalizer: some View {
         let app = row.saved
         let text = !app.eqOn ? "Off" : app.bands != nil ? app.preset + ", edited" : app.preset
-        return PopUp(accessibilityLabel: "EQ for \(row.name), \(text)", choices: {
+        return PopUp(filled: true, accessibilityLabel: "EQ for \(row.name), \(text)", choices: {
             [Choice(title: "Off", selected: !app.eqOn) { model.edit(row) { $0.eqOn = false } }]
                 + model.saved.presets.all.map { preset in
                     Choice(title: preset.name, selected: app.eqOn && preset.name == app.preset) { model.choosePreset(preset.name, for: row) }
@@ -370,14 +395,13 @@ private struct AppRow: View {
     private var boost: some View {
         let on = row.saved.boost
         return Button { model.edit(row) { $0.boost.toggle() } } label: {
-            Text("Boost").font(.system(size: 13)).fixedSize()
+            BoostSymbol().frame(width: BoostSymbol.size.width, height: BoostSymbol.size.height)
                 .foregroundStyle(on ? palette.onFill : palette.ink)
-                .frame(width: Column.boost, height: 24)
-                .background(on ? palette.fill : palette.track, in: RoundedRectangle(cornerRadius: 4))
-                .contentShape(Rectangle())
+                .frame(width: Column.boost, height: 28)
+                .background(on ? palette.fill : .clear, in: RoundedRectangle(cornerRadius: 4))
         }
-        .buttonStyle(.plain)
-        .help("Makes quiet parts louder")
+        .buttonStyle(QuietButton())
+        .help(on ? "Boost is on. It makes quiet parts louder" : "Boost: makes quiet parts louder")
         .accessibilityLabel("Boost \(row.name)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }

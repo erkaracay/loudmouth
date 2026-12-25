@@ -29,7 +29,7 @@ private struct SettingsContent: View {
                 }
                 line("Open panel") { ShortcutField(shortcut: model.saved.shortcut) { model.setShortcut($0) } }
                 line("") {
-                    Toggle("Launch at login", isOn: Binding { login } set: { setLogin($0) }).toggleStyle(.checkbox)
+                    Toggle("Launch at login", isOn: Binding { login } set: { setLogin($0) }).toggleStyle(SwitchStyle())
                 }
                 if let loginProblem { line("") { note(loginProblem) } }
             }
@@ -123,7 +123,7 @@ private struct SettingsContent: View {
                     }
                     Spacer(minLength: 8)
                     Toggle("Show \(app.name) in panel", isOn: Binding { !app.hidden } set: { model.setHidden(!$0, id) })
-                        .toggleStyle(.checkbox).labelsHidden().frame(width: 96)
+                        .toggleStyle(SwitchStyle(showsLabel: false)).accessibilityLabel("Show \(app.name) in panel").frame(width: 96)
                     Group {
                         if !summary.isEmpty { TextButton("Reset") { model.reset(id) }.accessibilityLabel("Reset \(app.name)") }
                     }

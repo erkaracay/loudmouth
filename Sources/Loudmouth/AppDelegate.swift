@@ -18,7 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let launch = crashGuard.begin()
         Log.write("Loudmouth started\(launch == .normal ? "" : ", \(launch)")")
 
+        Self.placeMenuBarIcon()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = Self.iconName
         item.button?.image = Logo.menuBarImage
         item.button?.target = self
         item.button?.action = #selector(clicked)
@@ -48,6 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if panel?.isVisible != true { openPanel() }
         return false
+    }
+
+    private static let iconName = "Loudmouth"
+
+    /// macOS puts new icons at the far left, where a notch or a long menu can hide them. This asks for
+    /// a place near the right once. After that the place is the user's, who can drag it with Command.
+    /// The key is not documented, so a macOS that ignores it only shows the icon where it would anyway.
+    private static func placeMenuBarIcon() {
+        let key = "NSStatusItem Preferred Position "
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: key + iconName) == nil else { return }
+        defaults.set(defaults.object(forKey: key + "Item-0") ?? 250, forKey: key + iconName)
     }
 
     /// Applies the appearance and the shortcut now and after each change.

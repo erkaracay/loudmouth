@@ -127,6 +127,45 @@ struct QuietButton: ButtonStyle {
     }
 }
 
+/// On and off, in the shape of the sliders' handles.
+struct SwitchStyle: ToggleStyle {
+    var showsLabel = true
+    @Environment(\.palette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 4).fill(on ? palette.fill : palette.track)
+                    .frame(width: 30, height: 16)
+                    .overlay(alignment: on ? .trailing : .leading) {
+                        RoundedRectangle(cornerRadius: 2).fill(on ? palette.onFill : palette.ink).frame(width: 12, height: 10).padding(.horizontal, 3)
+                    }
+                if showsLabel { configuration.label }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+/// Two arrowheads, cut straight at the ends like the logo.
+struct BoostSymbol: Shape {
+    static let size = CGSize(width: 13, height: 13)
+
+    func path(in area: CGRect) -> Path {
+        var path = Path()
+        for top in [0.0, 0.42] {
+            let points = [(0, 0.36), (0.5, 0), (1, 0.36), (1, 0.58), (0.5, 0.22), (0, 0.58)]
+            path.addLines(points.map { CGPoint(x: area.minX + $0.0 * area.width, y: area.minY + (top + $0.1) * area.height) })
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
 struct TextButton: View {
     let title: String
     var filled = false

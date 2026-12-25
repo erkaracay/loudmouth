@@ -20,7 +20,7 @@ struct EQView: View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Toggle("EQ", isOn: Binding { row.saved.eqOn } set: { on in model.edit(row) { $0.eqOn = on } })
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(SwitchStyle())
                 if let naming { nameField(naming) } else { presetLine }
             }
             .font(.system(size: 13))

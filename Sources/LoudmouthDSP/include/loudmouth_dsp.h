@@ -29,7 +29,7 @@ typedef struct lm_dsp lm_dsp;
 typedef struct {
     float gain;             // 0 is silent, 1 is unchanged, 4 is the loudest boost
     bool eq_on;
-    float bands[LM_BANDS];  // dB, -12 to 12. The volume is not lowered to make room; the limiter holds the peaks
+    float bands[LM_BANDS];  // dB, -12 to 12
     bool boost;             // raises the quiet parts, before the gain
 } lm_params;
 
@@ -51,6 +51,10 @@ void lm_dsp_destroy(lm_dsp *_Nullable dsp);
 void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
 lm_stats lm_dsp_read_stats(lm_dsp *dsp);
 uint64_t lm_dsp_frames(lm_dsp *dsp);
+
+// The automatic preamp for a curve of LM_BANDS values, in dB, zero or below. It evens out the
+// loudness, not the peaks, which are the limiter's work.
+float lm_preamp_db(const float *bands, double sample_rate);
 
 // Audio thread. Strides are in samples. in_r may equal in_l. out_r may be NULL for mono.
 void lm_dsp_process(lm_dsp *dsp,
