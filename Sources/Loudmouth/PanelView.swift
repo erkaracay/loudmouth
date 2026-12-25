@@ -91,7 +91,7 @@ private struct Messages: View {
         case .waiting:
             message("macOS is asking for permission to record system audio. Loudmouth needs it to change an app's sound. It saves nothing.", nil) {}
         case .blocked:
-            message("Loudmouth cannot hear your apps, so it cannot change them. Allow it under System Audio Recording.", "Open System Settings") {
+            message("Loudmouth cannot hear your apps yet. If macOS is asking, choose Allow. If not, turn Loudmouth on under System Audio Recording.", "Open System Settings") {
                 SystemSettings.openAudioAccess()
             }
         }
