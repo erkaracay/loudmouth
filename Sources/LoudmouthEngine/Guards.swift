@@ -7,7 +7,7 @@ import Foundation
 struct RebuildGuard {
     var limit = 3
     var window: TimeInterval = 30
-    private var builds: [String: [TimeInterval]] = [:]
+    private var builds: [String: [String: [TimeInterval]]] = [:]
 
     init(limit: Int = 3, window: TimeInterval = 30) {
         self.limit = limit
@@ -15,17 +15,40 @@ struct RebuildGuard {
     }
 
     /// Records a build at `now` and says whether it may go ahead.
-    mutating func allow(_ app: String, now: TimeInterval) -> Bool {
-        let recent = (builds[app] ?? []).filter { now - $0 < window }
+    ///
+    /// Each reason has its own count. The device is one, so a user who goes back and forth between
+    /// two outputs is not taken for a loop.
+    mutating func allow(_ app: String, for reason: String, now: TimeInterval) -> Bool {
+        let recent = (builds[app]?[reason] ?? []).filter { now - $0 < window }
         guard recent.count < limit else {
-            builds[app] = recent
+            builds[app]?[reason] = recent
             return false
         }
-        builds[app] = recent + [now]
+        builds[app, default: [:]][reason] = recent + [now]
         return true
     }
 
     mutating func reset(_ app: String) { builds[app] = nil }
+}
+
+/// Decides what to do when an app plays but its tap delivers only zeros.
+///
+/// macOS sometimes stops filling a tap while the app plays on. The app is then silent for good, and
+/// only a new tap brings it back. From here that looks the same as an app that plays silence, so a
+/// new tap is tried a few times, further and further apart. After that the app is heard directly
+/// until it makes a sound, because then nothing can keep it silent.
+enum SilencePlan: Equatable {
+    case newTap(patience: TimeInterval)
+    case listen
+
+    static let first: TimeInterval = 1
+    static let last: TimeInterval = 64
+
+    /// - Parameter patience: how long the current tap was given, if it has heard nothing yet.
+    static func next(hasHeardSound: Bool, patience: TimeInterval) -> SilencePlan {
+        if hasHeardSound { return .newTap(patience: first * 4) }
+        return patience >= last ? .listen : .newTap(patience: patience * 4)
+    }
 }
 
 /// Notices when Loudmouth did not quit properly, and keeps processing off after repeated crashes.

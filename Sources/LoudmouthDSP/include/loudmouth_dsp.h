@@ -66,8 +66,13 @@ typedef struct lm_io lm_io;
 // Connects a DSP to a device that holds a tap. `left` and `right` are output channels counted
 // from 0 over all buffers, and are equal on a mono device. With `play` false the tap is read but
 // nothing is played. `heard` runs once on `queue`, when the first sound arrives.
-lm_io *_Nullable lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play,
-                              dispatch_queue_t queue, dispatch_block_t heard);
+//
+// `silent` runs after `patience` seconds without a single sample from the start, or after one
+// second once there has been sound. While the silence lasts it runs again each time its length doubles.
+lm_io *_Nullable lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play, double rate, double patience,
+                              dispatch_queue_t queue, dispatch_block_t heard, dispatch_block_t silent);
+bool lm_io_has_heard(lm_io *io);
+bool lm_io_is_silent(lm_io *io);
 void lm_io_destroy(lm_io *_Nullable io);
 OSStatus lm_io_attach(lm_io *io, AudioObjectID device, AudioDeviceIOProcID _Nullable *_Nonnull proc);
 

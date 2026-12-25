@@ -20,6 +20,8 @@ public struct AppSettings: Equatable, Codable {
         self.deviceUID = deviceUID
     }
 
+    var isSilent: Bool { muted || volume == 0 }
+
     /// True when the sound itself would come out unchanged.
     var leavesSoundAlone: Bool {
         !muted && volume == 1 && (!eqOn || bands.allSatisfy { $0 == 0 })

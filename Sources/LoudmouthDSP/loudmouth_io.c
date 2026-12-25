@@ -4,6 +4,7 @@
 
 #include <fenv.h>
 #include <libproc.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
@@ -19,8 +20,12 @@ struct lm_io {
     lm_dsp *dsp;
     uint32_t left, right;
     bool play;
-    bool told;
-    dispatch_source_t heard;
+    atomic_bool told;    // there has been sound
+    uint64_t silence;    // frames since the last sound
+    uint64_t report_at;  // length of silence that is worth a word
+    uint64_t second;
+    atomic_bool silent;
+    dispatch_source_t heard, went_silent;
 };
 
 static float *channel(AudioBufferList *list, uint32_t wanted, uint32_t *stride) {
@@ -69,13 +74,22 @@ static OSStatus io_proc(AudioObjectID device, const AudioTimeStamp *now, const A
     const float *in = tap->mData;
     uint32_t channels = tap->mNumberChannels;
 
-    if (!io->told) {
-        for (uint32_t i = 0; i < frames * channels; i++) {
-            if (in[i] != 0) {
-                io->told = true;
-                dispatch_source_merge_data(io->heard, 1);  // once in the life of the tap
-                break;
-            }
+    bool silent = true;
+    for (uint32_t i = 0; i < frames * channels && silent; i++) silent = in[i] == 0;
+    if (!silent) {
+        io->silence = 0;
+        io->report_at = io->second;
+        atomic_store_explicit(&io->silent, false, memory_order_relaxed);
+        if (!atomic_load_explicit(&io->told, memory_order_relaxed)) {
+            atomic_store_explicit(&io->told, true, memory_order_relaxed);
+            dispatch_source_merge_data(io->heard, 1);  // once in the life of the tap
+        }
+    } else {
+        io->silence += frames;
+        if (io->silence >= io->report_at) {
+            io->report_at = io->silence * 2;
+            atomic_store_explicit(&io->silent, true, memory_order_relaxed);
+            dispatch_source_merge_data(io->went_silent, 1);
         }
     }
     if (io->play) {
@@ -90,30 +104,48 @@ static OSStatus io_proc(AudioObjectID device, const AudioTimeStamp *now, const A
     return noErr;
 }
 
-lm_io *lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play,
-                    dispatch_queue_t queue, dispatch_block_t heard) {
+static dispatch_source_t signal_to(dispatch_queue_t queue, dispatch_block_t handler) {
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_OR, 0, 0, queue);
+    if (!source) return NULL;
+    dispatch_source_set_event_handler(source, handler);
+    dispatch_resume(source);
+    return source;
+}
+
+static void end_signal(dispatch_source_t source) {
+    if (!source) return;
+    dispatch_source_cancel(source);
+    dispatch_release(source);
+}
+
+lm_io *lm_io_create(lm_dsp *dsp, uint32_t left, uint32_t right, bool play, double rate, double patience,
+                    dispatch_queue_t queue, dispatch_block_t heard, dispatch_block_t silent) {
     lm_io *io = calloc(1, sizeof(lm_io));
     if (!io) return NULL;
     io->dsp = dsp;
     io->left = left;
     io->right = right;
     io->play = play;
-    io->heard = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_OR, 0, 0, queue);
-    if (!io->heard) {
-        free(io);
+    io->second = (uint64_t)rate;
+    io->report_at = (uint64_t)(rate * patience);
+    io->heard = signal_to(queue, heard);
+    io->went_silent = signal_to(queue, silent);
+    if (!io->heard || !io->went_silent) {
+        lm_io_destroy(io);
         return NULL;
     }
-    dispatch_source_set_event_handler(io->heard, heard);
-    dispatch_resume(io->heard);
     return io;
 }
 
 void lm_io_destroy(lm_io *io) {
     if (!io) return;
-    dispatch_source_cancel(io->heard);
-    dispatch_release(io->heard);
+    end_signal(io->heard);
+    end_signal(io->went_silent);
     free(io);
 }
+
+bool lm_io_has_heard(lm_io *io) { return atomic_load_explicit(&io->told, memory_order_relaxed); }
+bool lm_io_is_silent(lm_io *io) { return atomic_load_explicit(&io->silent, memory_order_relaxed); }
 
 OSStatus lm_io_attach(lm_io *io, AudioObjectID device, AudioDeviceIOProcID *proc) {
     return AudioDeviceCreateIOProcID(device, io_proc, io, proc);

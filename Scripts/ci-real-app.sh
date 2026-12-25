@@ -15,14 +15,18 @@ python3 - <<'PY'
 import math, struct, wave
 w = wave.open("tone.wav", "wb")
 w.setparams((2, 2, 44100, 0, "NONE", ""))
-w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 360)))
+w.writeframes(b"".join(struct.pack("<hh", *[int(9000 * math.sin(i / 16))] * 2) for i in range(44100 * 420)))
 PY
 afplay tone.wav &
 sleep 1
 
 echo "--- permission granted"
 tcc="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
-sqlite3 "$tcc" .tables > /dev/null || { ls -laO@ "$(dirname "$tcc")"; sudo ls -laO@ "$(dirname "$tcc")" "/Library/Application Support/com.apple.TCC"; csrutil status; }
+sound=yes
+sqlite3 "$tcc" .tables > /dev/null 2>&1 || sound=no
+if [[ $sound == no ]]; then
+    echo "skipped: macOS 27 keeps this database out of reach, so sound is checked on a real Mac"
+else
 sqlite3 "$tcc" \
     "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
      VALUES ('kTCCServiceAudioCapture', 'io.github.erkaracay.loudmouth.probe', 0, 2, 4, 1, 0);" || failed=1
@@ -49,18 +53,30 @@ probe multi.log --app proc:afplay --device loudmouth-test-multi --volume 200 --m
 sleep 7; finish; cat multi.log
 expect multi.log "path proc:afplay on loudmouth-test-multi peak 0\.5[4-9]" "plays through a Multi-Output device"
 
-echo "--- two readers of the same app, to see whether a silent stretch comes from the app or from the tap"
-probe reader1.log --app proc:afplay --volume 90 --minutes 1.5 --every 2
-probe reader2.log --app proc:afplay --volume 80 --minutes 1.5 --every 2 --force
-sleep 92; finish; grep -h -E "event|peak|quit" reader1.log; echo; grep -h -E "event|peak|quit|start" reader2.log
-if grep -hq "peak 0\.000" reader1.log reader2.log; then echo "FAILED: a silent stretch"; failed=1; else echo "ok: no silent stretch"; fi
+echo "--- long runs: macOS sometimes stops filling a tap, and the app must not stay silent"
+swiftc Scripts/ci-player.swift -o build/Player
+cp build/Player build/Quiet
+build/Player tone 125 & build/Quiet tone 5 zeros 95 tone 25 &
+sleep 1
+probe long1.log --app proc:afplay --volume 90 --minutes 2 --every 2
+probe long2.log --app proc:Player --volume 90 --minutes 2 --every 2 --force
+probe quiet.log --app proc:Quiet --volume 90 --minutes 2 --every 2 --force
+sleep 122; finish; killall Player Quiet
+brief() { grep -E "peak|event" "$1" | sed -E 's/ (path|event) / /; s/ proc.* peak ([0-9.]+) .*/ \1/' | awk '$2 != last { printf "%s %s | ", $1, $2 } { last = $2 } END { print "" }'; }
+for f in long1 long2 quiet; do echo "$f: $(brief $f.log)"; done
+for f in long1 long2; do
+    awk '/peak/ { z = /peak 0\.000/ ? z + 1 : 0; if (z > 1) bad = 1 } END { exit bad }' $f.log && echo "ok: $f never stayed silent, $(grep -c recovered $f.log) recovered" || { echo "FAILED: $f stayed silent"; failed=1; }
+done
+expect quiet.log "waitingForSound" "leaves an app alone that plays silence"
+[[ $(grep "peak" quiet.log | tail -1) == *"peak 0.22"* ]] && echo "ok: hears it when it starts again" || { echo "FAILED: missed the app when it started again"; failed=1; }
 
 echo "--- a pause lets go of the output"
-swiftc Scripts/ci-player.swift -o build/Player && build/Player 27 & 
-for _ in $(seq 60); do pgrep -xq Player && break; sleep 0.5; done
+build/Player tone 4 stop 27 tone 30 &
+sleep 1
 probe pause.log --app proc:Player --volume 50 --minutes 0.7 --every 5
 sleep 43; finish; cat pause.log
 if [[ $(grep -c "started" pause.log) == 2 ]]; then echo "ok: let go in the pause and came back"; else echo "FAILED: held the output through the pause"; failed=1; fi
+fi
 
 echo "--- crashes"
 for i in 1 2; do probe "crash$i.log" --app proc:afplay --volume 50 --minutes 1; sleep 3; pkill -9 -x LoudmouthProbe; sleep 1; done
@@ -72,7 +88,7 @@ if grep -q "started" safe.log; then echo "FAILED: processed in safe mode"; faile
 echo "--- permission not answered yet"
 # Last, because the open question keeps coreaudiod waiting for everyone after it.
 rm -f ~/Library/Application\ Support/Loudmouth\ Probe/sessions.json
-sqlite3 "$tcc" "DELETE FROM access WHERE client = 'io.github.erkaracay.loudmouth.probe';"
+[[ $sound == yes ]] && sqlite3 "$tcc" "DELETE FROM access WHERE client = 'io.github.erkaracay.loudmouth.probe';"
 killall tccd
 sleep 1
 probe wait.log --app proc:afplay --volume 300 --minutes 0.1

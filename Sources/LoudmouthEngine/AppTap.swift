@@ -10,11 +10,16 @@ final class AppTap {
     enum Purpose {
         /// Listens without silencing the app or playing anything, to see whether macOS lets us hear it.
         case checkAccess
+        /// Listens in the same way, until an app that has been silent for a long time is heard again.
+        case wait
         case play
     }
 
     private(set) var path: Planner.Path
     let purpose: Purpose
+    let started = ProcessInfo.processInfo.systemUptime
+    /// Seconds of silence from the start before the engine takes a look.
+    let patience: TimeInterval
 
     private let description: CATapDescription
     private var tap = AudioObjectID(kAudioObjectUnknown)
@@ -23,17 +28,18 @@ final class AppTap {
     private var dsp: OpaquePointer?
     private var io: OpaquePointer?
 
-    init(path: Planner.Path, output: OutputDevice, settings: AppSettings, purpose: Purpose,
-         queue: DispatchQueue, heard: @escaping () -> Void) throws {
+    init(path: Planner.Path, output: OutputDevice, settings: AppSettings, purpose: Purpose, patience: TimeInterval,
+         queue: DispatchQueue, heard: @escaping () -> Void, silent: @escaping () -> Void) throws {
         self.path = path
         self.purpose = purpose
+        self.patience = patience
         description = CATapDescription(stereoMixdownOfProcesses: path.processes)
         description.uuid = UUID()
         description.name = "Loudmouth"
         description.isPrivate = true
         description.muteBehavior = purpose == .play ? .mutedWhenTapped : .unmuted
         do {
-            try build(output: output, settings: settings, queue: queue, heard: heard)
+            try build(output: output, settings: settings, queue: queue, heard: heard, silent: silent)
         } catch {
             stop()
             throw error
@@ -42,7 +48,8 @@ final class AppTap {
 
     deinit { stop() }
 
-    private func build(output: OutputDevice, settings: AppSettings, queue: DispatchQueue, heard: @escaping () -> Void) throws {
+    private func build(output: OutputDevice, settings: AppSettings, queue: DispatchQueue,
+                       heard: @escaping () -> Void, silent: @escaping () -> Void) throws {
         try check(AudioHardwareCreateProcessTap(description, &tap), "Creating the tap")
 
         let format = try tap.read(kAudioTapPropertyFormat, initial: AudioStreamBasicDescription())
@@ -71,7 +78,7 @@ final class AppTap {
             throw HALError(status: kAudioDeviceUnsupportedFormatError, what: "Starting at \(rate) Hz")
         }
         self.dsp = dsp
-        guard let io = lm_io_create(dsp, output.left, output.right, purpose == .play, queue, heard) else {
+        guard let io = lm_io_create(dsp, output.left, output.right, purpose == .play, rate, patience, queue, heard, silent) else {
             throw HALError(status: kAudioHardwareUnspecifiedError, what: "Preparing the audio callback")
         }
         self.io = io
@@ -112,6 +119,9 @@ final class AppTap {
     }
 
     var isRunning: Bool { dsp.map { lm_dsp_frames($0) > 0 } ?? false }
+
+    var hasHeardSound: Bool { io.map { lm_io_has_heard($0) } ?? false }
+    var isSilent: Bool { io.map { lm_io_is_silent($0) } ?? false }
 
     func stop() {
         if let proc {

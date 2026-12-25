@@ -15,6 +15,10 @@ public final class AudioEngine {
         case suspended(app: String, reason: String)
         /// The app is playing but nothing can be heard from it. Permission may be missing.
         case nothingHeard(app: String)
+        /// macOS had stopped passing the app's sound on, and a new tap brought it back.
+        case recovered(app: String)
+        /// The app has played silence for over a minute. It is heard directly until it makes a sound.
+        case waitingForSound(app: String)
         /// macOS is asking the user for permission. Core Audio holds our call until they answer.
         case waitingForPermission
         case coreAudioRestarted
@@ -91,6 +95,8 @@ public final class AudioEngine {
             // The user moved it, so this is not a loop.
             if new.deviceUID != old.deviceUID { rebuilds.reset(app) }
             resume(app)
+            // Silence was not looked into while the volume was zero.
+            if old.isSilent, !new.isSilent, paths[app]?.isSilent == true { wentSilent(app) }
             scheduleReconcile()
         }
     }
@@ -194,54 +200,100 @@ public final class AudioEngine {
     }
 
     private func add(_ path: Planner.Path, _ output: OutputDevice, _ now: TimeInterval) {
-        let app = path.app
-        guard rebuilds.allow(app, now: now) else {
-            suspend(app, "Its audio had to be set up too many times in a short while.")
+        guard rebuilds.allow(path.app, for: path.device.uid, now: now) else {
+            suspend(path.app, "Its audio had to be set up too many times in a short while.")
             return
         }
         // Silencing an app that we are not allowed to hear would leave it mute. So the first path
         // after launch only listens, and the real one follows once sound has come through.
         let purpose: AppTap.Purpose = hasAccess ? .play : .checkAccess
-        do {
-            paths[app] = try AppTap(path: path, output: output, settings: settings[app] ?? AppSettings(),
-                                    purpose: purpose, queue: queue) { [weak self] in self?.heard(app) }
-        } catch {
-            suspend(app, String(describing: error))
-            return
-        }
+        guard build(path, output, purpose, patience: SilencePlan.first) else { return }
         if purpose == .play {
-            onEvent(.started(app: app, device: output.name))
-            // An app stays silent while its tap is set up but not running. Look once, and step aside if so.
-            queue.asyncAfter(deadline: .now() + 2) { [weak self] in
-                guard let self, let tap = paths[app], !tap.isRunning,
-                      readApps().contains(where: { $0.id == app && $0.playing }) else { return }
-                remove(app)
-                suspend(app, "Its sound could not be started on \(output.name).")
-            }
+            onEvent(.started(app: path.app, device: output.name))
         } else {
             queue.asyncAfter(deadline: .now() + 5) { [weak self] in
-                guard let self, let tap = paths[app], tap.purpose == .checkAccess else { return }
-                onEvent(.nothingHeard(app: app))
+                guard let self, let tap = paths[path.app], tap.purpose == .checkAccess else { return }
+                onEvent(.nothingHeard(app: path.app))
             }
         }
     }
 
-    private func heard(_ app: String) {
-        guard running, !hasAccess else { return }
-        hasAccess = true
-        for (id, tap) in paths where tap.purpose == .checkAccess {
-            tap.stop()
-            paths[id] = nil
-            rebuilds.reset(id)
+    /// Callers ask `rebuilds` first.
+    private func build(_ path: Planner.Path, _ output: OutputDevice, _ purpose: AppTap.Purpose, patience: TimeInterval) -> Bool {
+        let app = path.app
+        do {
+            paths[app] = try AppTap(
+                path: path, output: output, settings: settings[app] ?? AppSettings(),
+                purpose: purpose, patience: patience, queue: queue,
+                heard: { [weak self] in self?.heard(app) }, silent: { [weak self] in self?.wentSilent(app) })
+        } catch {
+            suspend(app, String(describing: error))
+            return false
         }
-        reconcile()
+        if purpose == .play {
+            // An app stays silent while its tap is set up but not running. Look once, and step aside if so.
+            queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let tap = paths[app], !tap.isRunning, isPlaying(app) else { return }
+                remove(app)
+                suspend(app, "Its sound could not be started on \(output.name).")
+            }
+        }
+        return true
+    }
+
+    private func isPlaying(_ app: String) -> Bool {
+        readApps().contains { $0.id == app && $0.playing }
+    }
+
+    private func heard(_ app: String) {
+        guard running, let tap = paths[app] else { return }
+        switch tap.purpose {
+        case .checkAccess:
+            guard !hasAccess else { return }
+            hasAccess = true
+            for (id, tap) in paths where tap.purpose == .checkAccess {
+                tap.stop()
+                paths[id] = nil
+                rebuilds.reset(id)
+            }
+            reconcile()
+        case .wait:
+            tap.stop()
+            paths[app] = nil
+            reconcile()
+        case .play:
+            // Sound right after a new tap means that the app had been playing all along.
+            let now = ProcessInfo.processInfo.systemUptime
+            if tap.patience > SilencePlan.first, now - tap.started < 1 { onEvent(.recovered(app: app)) }
+        }
+    }
+
+    /// The app's tap has delivered nothing but zeros for a while.
+    private func wentSilent(_ app: String) {
+        guard running, let tap = paths[app], tap.purpose == .play,
+              settings[app]?.isSilent != true, isPlaying(app),
+              let output = OutputDevice.all().first(where: { $0.uid == tap.path.device.uid }) else { return }
+        // When refused, the tap reports again once the silence has doubled.
+        guard rebuilds.allow(app, for: "silence", now: ProcessInfo.processInfo.systemUptime) else { return }
+        let plan = SilencePlan.next(hasHeardSound: tap.hasHeardSound, patience: tap.patience)
+        let path = tap.path
+        tap.stop()
+        paths[app] = nil
+        timed { [self] in
+            switch plan {
+            case .newTap(let patience):
+                _ = build(path, output, .play, patience: patience)
+            case .listen:
+                if build(path, output, .wait, patience: SilencePlan.last) { onEvent(.waitingForSound(app: app)) }
+            }
+        }
     }
 
     private func remove(_ app: String) {
         quietSince[app] = nil
         guard let tap = paths.removeValue(forKey: app) else { return }
         tap.stop()
-        if tap.purpose == .play { onEvent(.stopped(app: app)) }
+        if tap.purpose != .checkAccess { onEvent(.stopped(app: app)) }
     }
 
     private func suspend(_ app: String, _ reason: String) {

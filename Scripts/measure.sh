@@ -23,7 +23,7 @@ crashes() { find ~/Library/Logs/DiagnosticReports -name 'LoudmouthProbe*' 2>/dev
 # "pid name cpu-seconds" for the processes that must not work harder because of us.
 sample() {
     ps -Axo pid=,time=,comm= | awk '
-        { n = split($3, part, "/"); name = part[n] }
+        { n = split($0, part, "/"); name = part[n]; if (n == 1) name = $3 }  # paths can hold spaces
         name ~ /^(coreaudiod|opendirectoryd|tccd|launchd|WindowServer|logd|LoudmouthProbe)$/ {
             k = split($2, t, ":"); s = 0
             for (i = 1; i <= k; i++) s = s * 60 + t[i]
@@ -44,7 +44,7 @@ phase() {
 }
 
 reports=$(crashes)
-trap 'pkill -TERM -x LoudmouthProbe || true' EXIT
+trap 'pkill -TERM -x LoudmouthProbe || true; cp "$log" "$out/probe.log"' EXIT
 phase before
 open -g --stdout "$log" --stderr "$log" "$app" --args "$@"
 sleep 5
@@ -66,6 +66,5 @@ phase after
     echo "New crash reports: $(($(crashes) - reports))"
 } | tee "$out/summary.txt"
 echo
-cp "$log" "$out/probe.log"
 cat "$log"
 echo "Saved in $out"

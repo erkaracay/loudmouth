@@ -4,21 +4,40 @@ import XCTest
 final class GuardTests: XCTestCase {
     func testRebuildsStopAtTheLimitAndStartAgainLater() {
         var rebuilds = RebuildGuard()
-        XCTAssertTrue(rebuilds.allow("a", now: 0))
-        XCTAssertTrue(rebuilds.allow("a", now: 1))
-        XCTAssertTrue(rebuilds.allow("a", now: 2))
-        XCTAssertFalse(rebuilds.allow("a", now: 3))
-        XCTAssertTrue(rebuilds.allow("b", now: 3), "One app's trouble must not stop another")
-        XCTAssertFalse(rebuilds.allow("a", now: 29))
-        XCTAssertTrue(rebuilds.allow("a", now: 31))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 0))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 1))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 2))
+        XCTAssertFalse(rebuilds.allow("a", for: "speakers", now: 3))
+        XCTAssertTrue(rebuilds.allow("b", for: "speakers", now: 3), "One app's trouble must not stop another")
+        XCTAssertFalse(rebuilds.allow("a", for: "speakers", now: 29))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 31))
     }
 
     func testResetForgetsEarlierRebuilds() {
         var rebuilds = RebuildGuard(limit: 1)
-        XCTAssertTrue(rebuilds.allow("a", now: 0))
-        XCTAssertFalse(rebuilds.allow("a", now: 1))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 0))
+        XCTAssertFalse(rebuilds.allow("a", for: "speakers", now: 1))
         rebuilds.reset("a")
-        XCTAssertTrue(rebuilds.allow("a", now: 1))
+        XCTAssertTrue(rebuilds.allow("a", for: "speakers", now: 1))
+    }
+
+    func testGoingBackAndForthBetweenTwoOutputsIsNotALoop() {
+        var rebuilds = RebuildGuard()
+        for i in 0..<6 {
+            XCTAssertTrue(rebuilds.allow("a", for: i % 2 == 0 ? "speakers" : "headphones", now: Double(i)))
+        }
+        XCTAssertFalse(rebuilds.allow("a", for: "speakers", now: 6))
+    }
+
+    func testASilentAppGetsAFewNewTapsAndIsThenLeftAlone() {
+        var plan = SilencePlan.next(hasHeardSound: true, patience: 1)
+        var waits: [TimeInterval] = []
+        while case .newTap(let patience) = plan {
+            waits.append(patience)
+            plan = SilencePlan.next(hasHeardSound: false, patience: patience)
+        }
+        XCTAssertEqual(waits, [4, 16, 64])
+        XCTAssertEqual(plan, .listen)
     }
 
     private let boot = Date(timeIntervalSince1970: 1_000_000)
