@@ -7,13 +7,19 @@ enum Log {
     private static let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Logs/Loudmouth.log")
     private static let limit = 256 * 1024
+    private static let clock = {
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return clock
+    }()
     static var isOn = false
 
     static func write(_ line: String) {
         guard isOn else { return }
         let time = Date()
         queue.async {
-            let text = time.formatted(.iso8601.timeZone(separator: .omitted)) + " " + line + "\n"
+            let text = clock.string(from: time) + " " + line + "\n"
             if let size = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int, size > limit {
                 let old = url.appendingPathExtension("old")
                 try? FileManager.default.removeItem(at: old)

@@ -56,7 +56,7 @@ final class Model {
 
     func start(safeMode: Bool) {
         self.safeMode = safeMode
-        let engine = AudioEngine { event in DispatchQueue.main.async { [weak self] in self?.handle(event) } }
+        let engine = AudioEngine { [weak self] event in DispatchQueue.main.async { self?.handle(event) } }
         self.engine = engine
         board = SoundBoard(engine: engine)
         if !safeMode { startProcessing() }
@@ -104,7 +104,7 @@ final class Model {
         isOpen = true
         notice = nil
         order = []
-        board?.open { state in DispatchQueue.main.async { [weak self] in self?.update(state) } }
+        board?.open { [weak self] state in DispatchQueue.main.async { self?.update(state) } }
         AlertVolume.read { [weak self] in self?.alertVolume = $0 }
         // Only while the panel is open, for the word "Limiting".
         limiterTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.checkLimiter() }
@@ -127,9 +127,9 @@ final class Model {
             if !limiting.isEmpty { limiting = [] }
             return
         }
-        engine?.report { reports in
+        engine?.report { [weak self] reports in
             let now = Set(reports.filter { $0.limiterGain < 0.98 }.map(\.app))
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.async {
                 guard let self, isOpen, now != limiting else { return }
                 limiting = now
             }
@@ -332,7 +332,7 @@ final class Model {
     }
 
     /// For the settings window, which may be open while the panel is not.
-    func refresh() { board?.read { state in DispatchQueue.main.async { [weak self] in self?.update(state) } } }
+    func refresh() { board?.read { [weak self] state in DispatchQueue.main.async { self?.update(state) } } }
 
     private func change(_ edit: (inout Saved) -> Void) {
         var new = saved

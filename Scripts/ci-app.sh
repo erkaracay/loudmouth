@@ -33,6 +33,8 @@ say $? "quits"
 cat ~/Library/Logs/Loudmouth.log
 grep -q "Loudmouth quit$" ~/Library/Logs/Loudmouth.log
 say $? "leaves properly"
+grep -qE "^[0-9-]{10} [0-9:.]{12} Loudmouth started" ~/Library/Logs/Loudmouth.log
+say $? "writes the time"
 [[ -z $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i loudmouth) ]]
 say $? "no crash report"
 killall afplay

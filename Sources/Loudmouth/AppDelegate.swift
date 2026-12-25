@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 shortcut = model.saved.shortcut
                 hotkey?.set(shortcut)
             }
-        } onChange: { DispatchQueue.main.async { [weak self] in self?.follow() } }
+        } onChange: { [weak self] in DispatchQueue.main.async { self?.follow() } }
     }
     private var shortcut: Shortcut?
 
