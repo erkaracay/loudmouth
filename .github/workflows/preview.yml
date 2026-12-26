@@ -31,4 +31,5 @@ jobs:
       - run: swift test --filter "LoudmouthTests|HALTests"
       - run: Scripts/ci-update.sh build/preview
       # The pictures go into the log as text, so they can be read with the GitHub API alone.
-      - run: for f in build/preview/*.png build/preview/*.mov; do echo "picture $(basename "$f") $(base64 -i "$f")"; done
+      - if: always()
+        run: for f in build/preview/*.png build/preview/*.mov; do echo "picture $(basename "$f") $(base64 -i "$f")"; done
