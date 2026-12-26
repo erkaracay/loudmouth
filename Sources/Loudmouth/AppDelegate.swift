@@ -126,32 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makePanel() -> Panel {
-        let panel = Panel(contentRect: NSRect(x: 0, y: 0, width: Column.panel, height: 300),
-                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .popUpMenu
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.animationBehavior = .none
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        let panel = Panel(model: model) { [weak self] in self?.openSettings() }
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.closePanel() }
-        let view = PanelView(model: model) { [weak self] in self?.openSettings() }
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { [weak self] size in self?.resize(size) }
-        let host = NSHostingView(rootView: view)
-        host.sizingOptions = [.intrinsicContentSize]
-        panel.contentView = host
-        panel.setContentSize(host.fittingSize)
         return panel
-    }
-
-    private func resize(_ size: CGSize) {
-        guard let panel, size.height > 0, panel.frame.size != size else { return }
-        // The top stays where it is.
-        panel.setFrame(NSRect(x: panel.frame.minX, y: panel.frame.maxY - size.height, width: size.width, height: size.height), display: true)
-        panel.invalidateShadow()
     }
 
     private func place(_ panel: NSPanel) {
@@ -183,11 +161,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.activate()
         settings?.makeKeyAndOrderFront(nil)
     }
-}
-
-/// A panel without a title bar that can still take the keyboard.
-final class Panel: NSPanel {
-    var onEscape: () -> Void = {}
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape() }
 }

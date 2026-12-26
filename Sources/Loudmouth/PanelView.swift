@@ -291,11 +291,15 @@ private struct DeviceHeading: View {
     }
 }
 
+/// Cuts at the top and the bottom only, because some buttons reach past the sides.
+private struct ClipBelow: Shape {
+    func path(in area: CGRect) -> Path { Path(area.insetBy(dx: -Column.gap * 2, dy: 0)) }
+}
+
 private struct AppRow: View {
     let model: Model
     let row: Model.Row
     @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var still
 
     private var open: Bool { model.editing == row.id }
     private var status: String? {
@@ -327,6 +331,8 @@ private struct AppRow: View {
             }
             if open { EQView(model: model, row: row).transition(.opacity) }
         }
+        // The rows below uncover the EQ as they move.
+        .clipShape(ClipBelow())
     }
 
     private var volume: Double { Double(min(row.saved.volume, model.saved.maximumBoost)) }
@@ -334,12 +340,13 @@ private struct AppRow: View {
     /// The icon and the name open the EQ.
     private var heading: some View {
         Button {
-            withAnimation(still ? nil : .easeOut(duration: 0.15)) { model.editing = open ? nil : row.id }
+            Motion.animate { model.editing = open ? nil : row.id }
         } label: {
             HStack(spacing: Column.gap) {
                 Image(nsImage: Icons.icon(row.path)).frame(width: Column.icon)
                 name.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.dim)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(palette.dim)
+                    .rotationEffect(.degrees(open ? 90 : 0))
                     .frame(width: 10)
             }
             .padding(.horizontal, 4)

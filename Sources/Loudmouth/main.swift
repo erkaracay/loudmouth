@@ -11,6 +11,11 @@ if let i = CommandLine.arguments.firstIndex(of: "--meters"), i + 1 < CommandLine
     Preview.meters(seconds)
     exit(0)
 }
+if CommandLine.arguments.contains("--motion") {
+    app.setActivationPolicy(.accessory)
+    Preview.motion()
+    exit(0)
+}
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)

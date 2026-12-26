@@ -58,6 +58,19 @@ enum Preview {
         }
     }
 
+    /// `Loudmouth --motion` opens and closes the EQ in the real window, so that it can be filmed.
+    static func motion() {
+        let model = sample { _ in }
+        let panel = Panel(model: model) {}
+        panel.setFrameTopLeftPoint(NSPoint(x: 100, y: (NSScreen.main?.visibleFrame.maxY ?? 700) - 20))
+        panel.orderFrontRegardless()
+        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        for app in ["music", nil, "safari", "music", nil] {
+            Motion.animate { model.editing = app }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        }
+    }
+
     private static func panel(_ model: Model) -> PanelView { PanelView(model: model) {} }
 
     private static let state: SoundState = {
