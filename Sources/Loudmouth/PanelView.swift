@@ -333,6 +333,8 @@ private struct AppRow: View {
         }
         // The rows below uncover the EQ as they move.
         .clipShape(ClipBelow())
+        // An EQ that is closing moves along with its row.
+        .geometryGroup()
     }
 
     private var volume: Double { Double(min(row.saved.volume, model.saved.maximumBoost)) }
