@@ -26,6 +26,28 @@ sleep 3
 screencapture -x "$1/screen.png" && sips -Z 1600 "$1/screen.png" > /dev/null
 idle "with the panel open"
 ps -o rss= -p "$pid" | awk '{ printf "%.0f MB resident\n", $1 / 1024 }'
+press() { osascript -e "tell application \"System Events\" to keystroke \"$1\" using command down"; sleep 2; }
+press q
+! pgrep -xq Loudmouth
+say $? "Command-Q quits from the panel"
+open build/Loudmouth.app && sleep 2
+# The way people open it: another app stays in front.
+osascript -e 'tell application "Finder" to activate' -e 'delay 1' \
+    -e 'tell application "System Events" to click menu bar item 1 of menu bar 2 of process "Loudmouth"'
+sleep 1
+osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'
+screencapture -x "$1/clicked.png" && sips -Z 1600 "$1/clicked.png" > /dev/null
+press q
+! pgrep -xq Loudmouth
+say $? "Command-Q quits while another app is in front"
+open build/Loudmouth.app && sleep 2
+open build/Loudmouth.app && sleep 2
+press ,
+screencapture -x "$1/settings-open.png" && sips -Z 1600 "$1/settings-open.png" > /dev/null
+press q
+! pgrep -xq Loudmouth
+say $? "Command-Q quits from the settings"
+open build/Loudmouth.app && sleep 2
 pkill -TERM -x Loudmouth
 sleep 2
 ! pgrep -xq Loudmouth

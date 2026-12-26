@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let launch = crashGuard.begin()
         Log.write("Loudmouth started\(launch == .normal ? "" : ", \(launch)")")
 
+        NSApp.mainMenu = makeMainMenu()
         Self.placeMenuBarIcon()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.autosaveName = Self.iconName
@@ -101,6 +102,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.menu = nil
     }
 
+    /// Never seen, because the app has no menu bar of its own. macOS looks up Command-Q and the
+    /// text editing shortcuts here.
+    private func makeMainMenu() -> NSMenu {
+        let app = NSMenu()
+        app.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        app.addItem(withTitle: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w")
+        app.addItem(withTitle: "Quit Loudmouth", action: #selector(NSApplication.terminate), keyEquivalent: "q")
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+        let menu = NSMenu()
+        for part in [app, edit] { menu.addItem(withTitle: part.title, action: nil, keyEquivalent: "").submenu = part }
+        return menu
+    }
+
     // MARK: - Panel
 
     private func togglePanel() {
@@ -128,7 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func makePanel() -> Panel {
         let panel = Panel(model: model) { [weak self] in self?.openSettings() }
         panel.delegate = self
-        panel.onEscape = { [weak self] in self?.closePanel() }
+        panel.onClose = { [weak self] in self?.closePanel() }
         return panel
     }
 

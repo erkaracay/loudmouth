@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The window of the panel. It has no title bar and can still take the keyboard.
 final class Panel: NSPanel {
-    var onEscape: () -> Void = {}
+    /// Escape or Command-W.
+    var onClose: () -> Void = {}
     /// What the content needs.
     private var size = CGSize(width: Column.panel, height: 300)
     private var fitting: DispatchWorkItem?
@@ -33,7 +34,8 @@ final class Panel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { onEscape() }
+    override func cancelOperation(_ sender: Any?) { onClose() }
+    override func performClose(_ sender: Any?) { onClose() }
 
     /// SwiftUI moves the content to its new size bit by bit, and a window that grows meanwhile pushes it
     /// around. So the window has room before anything moves and gives it back when all is still. What it
