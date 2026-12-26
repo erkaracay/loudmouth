@@ -51,6 +51,7 @@ private struct PanelContent: View {
             HStack {
                 LogoView(shape: Logo.lockup, size: Logo.lockupSize, height: 14).foregroundStyle(palette.fill)
                 Spacer()
+                UpdateOffer(updates: model.updates)
                 TextButton("Settings", action: openSettings).padding(.trailing, -8)
             }
             .frame(height: 40)
@@ -102,12 +103,44 @@ private struct Headings: View {
     }
 }
 
+/// A new version, and how far its installation is. Empty most of the time.
+private struct UpdateOffer: View {
+    let updates: Updates
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        switch updates.stage {
+        case .available(let version):
+            text("Version \(version) is available")
+            TextButton("Update", filled: true) { updates.install() }
+        case .downloading(let percent):
+            text(percent.map { "Downloading \($0)%" } ?? "Downloading")
+        case .installing:
+            text("Installing")
+        case .failed where updates.found != nil:
+            text("The update did not work")
+            TextButton("Try again", filled: true) { updates.install() }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func text(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).monospacedDigit().foregroundStyle(palette.dim)
+    }
+}
+
 /// Things worth a sentence: permission, a crash, Core Audio not answering.
 private struct Messages: View {
     let model: Model
     @Environment(\.palette) private var palette
 
     var body: some View {
+        if Place.isTemporary {
+            message("Loudmouth is not in your Applications folder yet. Quit it, drag it there and open it again, so that it can update itself.", "Quit") {
+                NSApp.terminate(nil)
+            }
+        }
         if model.safeMode {
             message("Loudmouth quit unexpectedly twice, so it is leaving your sound alone.", "Turn on") { model.startProcessing() }
         }

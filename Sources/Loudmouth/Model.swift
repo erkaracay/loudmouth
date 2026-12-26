@@ -46,6 +46,7 @@ final class Model {
     @ObservationIgnored private var board: SoundBoard?
     @ObservationIgnored private var order: [String] = []
     @ObservationIgnored let meters = Meters()
+    @ObservationIgnored let updates = Updates()
     @ObservationIgnored private var meterTimer: Timer?
     @ObservationIgnored private var metered: Set<String> = []
     @ObservationIgnored private var waitingForReport = false
@@ -54,6 +55,7 @@ final class Model {
     @ObservationIgnored private var moved: [String: (volume: Float, at: Date)] = [:]
     @ObservationIgnored private var isOpen = false
     @ObservationIgnored private var accessChecked = false
+    @ObservationIgnored private var lastAnswer: Permission?
     @ObservationIgnored private let live: Bool
 
     init(store: SavedStore, live: Bool = true) {
@@ -121,6 +123,10 @@ final class Model {
             let found = Permission.read()
             DispatchQueue.main.async {
                 guard let self else { return }
+                if let found, found != self.lastAnswer {
+                    self.lastAnswer = found
+                    Log.write("audio permission: \(found)")
+                }
                 switch found {
                 case .allowed: self.access = .allowed
                 case .denied: self.access = .blocked

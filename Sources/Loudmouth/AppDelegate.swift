@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             signals.append(source)
         }
         model.start(safeMode: launch == .safeMode)
+        model.updates.start()
+        // For Scripts/ci-update.sh, which cannot press the button.
+        if CommandLine.arguments.contains("--update") { model.updates.install() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

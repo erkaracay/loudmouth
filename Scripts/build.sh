@@ -22,6 +22,12 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$binary" "$app/Contents/MacOS/"
 cp "$plist" "$app/Contents/Info.plist"
-# Signed for this Mac only. macOS asks for audio permission again after each new build.
-codesign --force --sign - "$app"
+if [[ $product == Loudmouth ]]; then
+    sparkle="$app/Contents/Frameworks/Sparkle.framework"
+    mkdir -p "$app/Contents/Frameworks"
+    ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$sparkle"
+    # Only apps in a sandbox need these.
+    rm -rf "$sparkle/XPCServices" "$sparkle/Versions/B/XPCServices"
+fi
+Scripts/sign.sh "$app"
 echo "$app"

@@ -18,17 +18,22 @@ It needs macOS 14.4 or later, and there is no driver to install. The first time,
 
 ## Install
 
-There is no download yet. Build it with Xcode's command line tools and move it to your Applications folder:
+1. [Download Loudmouth](https://github.com/erkaracay/loudmouth/releases/latest/download/Loudmouth.dmg), open the file and drag Loudmouth to Applications.
+2. Open it from there. macOS blocks it the first time, because it is not registered with Apple. Choose Done.
+3. In System Settings, go to Privacy & Security, scroll down and choose Open Anyway. You do this once.
+
+Loudmouth asks GitHub once a day whether there is a new version, and shows an Update button in the panel when there is. It installs nothing until you press it. You can turn the check off in the settings.
+
+If something sounds wrong, `~/Library/Logs/Loudmouth.log` has the times and the app and device names.
+
+## Work on it
+
+Build it with Xcode's command line tools. macOS asks for audio permission again after each build that is not signed with the project's certificate.
 
 ```sh
 Scripts/build.sh
 cp -R build/Loudmouth.app /Applications/
-open /Applications/Loudmouth.app
 ```
-
-macOS asks for permission again after each new build. If something sounds wrong, `~/Library/Logs/Loudmouth.log` has the times and the app and device names.
-
-## Work on it
 
 `swift test` runs the tests. To see what the engine costs your Mac, play something in Spotify and compare before, during and after:
 
@@ -36,6 +41,8 @@ macOS asks for permission again after each new build. If something sounds wrong,
 Scripts/build.sh probe
 Scripts/measure.sh 120 --app com.spotify.client --volume 200
 ```
+
+To release a version, raise both version numbers in `Support/Info.plist`, run the Release workflow on `main`, try the draft it makes and publish it. Before the first one, run `Scripts/make-keys.sh` once.
 
 ## Licence
 

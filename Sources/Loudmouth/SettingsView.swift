@@ -32,6 +32,7 @@ private struct SettingsContent: View {
                     Toggle("Launch at login", isOn: Binding { login } set: { setLogin($0) }).toggleStyle(SwitchStyle())
                 }
                 if let loginProblem { line("") { note(loginProblem) } }
+                if model.updates.isRunning { updates }
             }
             .padding(.vertical, 16)
             rule
@@ -53,6 +54,20 @@ private struct SettingsContent: View {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder private var updates: some View {
+        let updates = model.updates
+        line("Updates") {
+            Toggle("Check once a day", isOn: Binding { updates.checksDaily } set: { updates.setChecksDaily($0) }).toggleStyle(SwitchStyle())
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if updates.found != nil {
+                TextButton("Update", filled: true) { updates.install() }.disabled(updates.isBusy)
+            } else {
+                TextButton("Check now", filled: true) { updates.check() }.disabled(updates.isBusy)
+            }
+        }
+        if let text = updates.text { line("") { note(text) } }
     }
 
     private var rule: some View { palette.line.frame(height: 1) }
