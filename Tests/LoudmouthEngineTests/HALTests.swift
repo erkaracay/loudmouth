@@ -25,4 +25,8 @@ final class HALTests: XCTestCase {
         wait(for: [empty], timeout: 5)
         XCTAssertTrue(engine.stop())
     }
+
+    func testMacOSStillSaysWhetherWeMayListen() {
+        XCTAssertNotNil(Permission.read())
+    }
 }

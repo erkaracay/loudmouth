@@ -28,6 +28,6 @@ jobs:
           screencapture -x -V 6 build/preview/motion.mov; wait
           ls -l build/preview/motion.mov
       - run: Scripts/ci-app.sh build/preview
-      - run: swift test --filter LoudmouthTests
+      - run: swift test --filter "LoudmouthTests|HALTests"
       # The pictures go into the log as text, so they can be read with the GitHub API alone.
       - run: for f in build/preview/*.png build/preview/*.mov; do echo "picture $(basename "$f") $(base64 -i "$f")"; done

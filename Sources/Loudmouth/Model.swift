@@ -50,6 +50,7 @@ final class Model {
     /// Volumes moved here a moment ago. macOS reports them back late, which would make the handle jump.
     @ObservationIgnored private var moved: [String: (volume: Float, at: Date)] = [:]
     @ObservationIgnored private var isOpen = false
+    @ObservationIgnored private var accessChecked = false
     @ObservationIgnored private let live: Bool
 
     init(store: SavedStore, live: Bool = true) {
@@ -92,7 +93,11 @@ final class Model {
         case .suspended(let app, let reason):
             suspended[app] = reason
         case .nothingHeard:
-            if access != .allowed || !saved.accessWorked { access = .blocked }
+            checkAccess { [weak self] in
+                guard let self else { return }
+                // Without an answer from macOS, an app that has never been heard is the best sign there is.
+                if !saved.accessWorked { access = .blocked }
+            }
         case .waitingForPermission:
             access = .waiting
         case .allowed:
@@ -106,12 +111,33 @@ final class Model {
         }
     }
 
+    /// The permission can be gone although it worked before, such as after an update that is signed differently.
+    private func checkAccess(otherwise: @escaping () -> Void = {}) {
+        guard live else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let found = Permission.read()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch found {
+                case .allowed: self.access = .allowed
+                case .denied: self.access = .blocked
+                case .notAsked: if self.access != .waiting { self.access = .unknown }
+                case nil: otherwise()
+                }
+                self.accessChecked = true
+                self.chooseMeters()
+            }
+        }
+    }
+
     // MARK: - The panel
 
     func panelOpened() {
         isOpen = true
         notice = nil
         order = []
+        accessChecked = false
+        checkAccess()
         board?.open { [weak self] state in DispatchQueue.main.async { self?.update(state) } }
         AlertVolume.read { [weak self] in self?.alertVolume = $0 }
         // Only while the panel is open, for the levels and the word "Limiting".
@@ -135,7 +161,7 @@ final class Model {
 
     /// Asks for levels only once macOS has let Loudmouth hear an app, so opening the panel never brings up the question.
     private func chooseMeters() {
-        let wanted = isOpen && access == .allowed ? Set(rows.filter(\.playing).map(\.id)) : []
+        let wanted = isOpen && accessChecked && access == .allowed ? Set(rows.filter(\.playing).map(\.id)) : []
         guard wanted != metered else { return }
         metered = wanted
         engine?.meter(wanted)

@@ -71,9 +71,11 @@ final class Panel: NSPanel {
 /// How the EQ opens and closes.
 enum Motion {
     static let time = 0.22
+    /// For the film, because build machines ask for less motion.
+    static var always = false
 
     static func animate(_ change: () -> Void) {
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let still = !always && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(still ? nil : .smooth(duration: time), change)
     }
 }

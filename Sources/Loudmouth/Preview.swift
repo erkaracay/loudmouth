@@ -60,6 +60,7 @@ enum Preview {
 
     /// `Loudmouth --motion` opens and closes the EQ in the real window, so that it can be filmed.
     static func motion() {
+        Motion.always = true
         let model = sample { _ in }
         let panel = Panel(model: model) {}
         panel.setFrameTopLeftPoint(NSPoint(x: 100, y: (NSScreen.main?.visibleFrame.maxY ?? 700) - 20))
