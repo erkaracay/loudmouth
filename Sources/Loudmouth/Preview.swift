@@ -67,7 +67,7 @@ enum Preview {
         panel.orderFrontRegardless()
         RunLoop.main.run(until: Date().addingTimeInterval(2))
         for app in ["music", nil, "safari", "music", nil] {
-            Motion.animate { model.editing = app }
+            model.openEQ(of: app)
             RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         }
     }

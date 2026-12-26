@@ -38,6 +38,9 @@ final class Model {
     /// Processing is off because Loudmouth crashed twice in a short time.
     private(set) var safeMode = false
 
+    /// Called before the panel changes its height with a movement.
+    @ObservationIgnored var makeRoom: () -> Void = {}
+
     @ObservationIgnored private let store: SavedStore
     @ObservationIgnored private var engine: AudioEngine?
     @ObservationIgnored private var board: SoundBoard?
@@ -298,6 +301,12 @@ final class Model {
         self.change { $0.apps[row.id] = app }
         suspended[row.id] = nil  // the engine tries again after a change
         engine?.set(saved.engineSettings(for: app), for: row.id)
+    }
+
+    /// - Parameter app: nil closes the one that is open.
+    func openEQ(of app: String?) {
+        makeRoom()
+        Motion.animate { editing = app }
     }
 
     func retry(_ id: String) {

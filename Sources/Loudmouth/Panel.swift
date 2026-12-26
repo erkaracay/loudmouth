@@ -4,7 +4,9 @@ import SwiftUI
 /// The window of the panel. It has no title bar and can still take the keyboard.
 final class Panel: NSPanel {
     var onEscape: () -> Void = {}
-    private var shrinking: DispatchWorkItem?
+    /// What the content needs.
+    private var size = CGSize(width: Column.panel, height: 300)
+    private var fitting: DispatchWorkItem?
     private var shadowLink: CADisplayLink?
 
     init(model: Model, openSettings: @escaping () -> Void) {
@@ -25,26 +27,39 @@ final class Panel: NSPanel {
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         contentView = host
-        setContentSize(host.fittingSize)
+        size = host.fittingSize
+        setContentSize(size)
+        model.makeRoom = { [weak self] in self?.makeRoom() }
     }
 
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onEscape() }
 
-    /// SwiftUI gives the final size at once and then moves the content there. So the window makes room
-    /// first and gives it back afterwards. What it has too much of is transparent.
+    /// SwiftUI moves the content to its new size bit by bit, and a window that grows meanwhile pushes it
+    /// around. So the window has room before anything moves and gives it back when all is still. What it
+    /// has too much of is transparent.
+    private func makeRoom() {
+        guard isVisible else { return }
+        setTop(CGSize(width: frame.width, height: size.height + Self.room))
+        contentView?.layoutSubtreeIfNeeded()
+        fitLater()
+        followWithShadow()
+    }
+
+    /// More than the EQ is tall.
+    private static let room: CGFloat = 300
+
     private func fit(_ size: CGSize) {
         guard size.height > 0 else { return }
-        shrinking?.cancel()
-        shrinking = nil
-        if size.height > frame.height || !isVisible {
-            setTop(size)
-        } else if size != frame.size {
-            let work = DispatchWorkItem { [weak self] in self?.setTop(size) }
-            shrinking = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.time + 0.05, execute: work)
-        }
-        followWithShadow()
+        self.size = size
+        if size.height > frame.height || !isVisible { setTop(size) } else { fitLater() }
+    }
+
+    private func fitLater() {
+        fitting?.cancel()
+        let work = DispatchWorkItem { [weak self] in self.map { $0.setTop($0.size) } }
+        fitting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.time + 0.15, execute: work)
     }
 
     private func setTop(_ size: CGSize) {
@@ -59,7 +74,7 @@ final class Panel: NSPanel {
         let link = displayLink(target: self, selector: #selector(moved))
         link.add(to: .main, forMode: .common)
         shadowLink = link
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.time + 0.1) { [weak self, weak link] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.time + 0.15) { [weak self, weak link] in
             link?.invalidate()
             if self?.shadowLink === link { self?.shadowLink = nil }
         }

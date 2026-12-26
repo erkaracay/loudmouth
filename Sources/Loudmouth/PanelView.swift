@@ -340,7 +340,7 @@ private struct AppRow: View {
     /// The icon and the name open the EQ.
     private var heading: some View {
         Button {
-            Motion.animate { model.editing = open ? nil : row.id }
+            model.openEQ(of: open ? nil : row.id)
         } label: {
             HStack(spacing: Column.gap) {
                 Image(nsImage: Icons.icon(row.path)).frame(width: Column.icon)
