@@ -1,0 +1,5 @@
+<!-- The source of Loudmouth.icns. The margin and the corners are Apple's, so macOS leaves the shape alone. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<rect x="100" y="100" width="824" height="824" rx="185" fill="#000"/>
+<path fill="#C5FF00" transform="translate(238.8 279.7) scale(2.64)" d="M1 36L207 0V51L183 68V45L139 80V54L93 85V58L46 90V62L1 92Z M0 129L23 109V134L71 102V128L117 98V124L162 95V121L206 91V141L0 176Z"/>
+</svg>

@@ -5,7 +5,8 @@
 # Keep the folder it makes somewhere safe. Without it, installed copies can no longer be updated.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-folder="$PWD/Loudmouth keys"
+# Outside the repository, where cleaning up cannot delete it.
+folder="$HOME/Loudmouth keys"
 [[ ! -e $folder ]] || { echo "There are keys already: $folder" >&2; exit 1; }
 ! /usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" Support/Info.plist > /dev/null 2>&1 \
     || { echo "Support/Info.plist has an update key already. New keys would cut off the installed copies." >&2; exit 1; }

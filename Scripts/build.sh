@@ -24,7 +24,8 @@ cp "$binary" "$app/Contents/MacOS/"
 cp "$plist" "$app/Contents/Info.plist"
 if [[ $product == Loudmouth ]]; then
     sparkle="$app/Contents/Frameworks/Sparkle.framework"
-    mkdir -p "$app/Contents/Frameworks"
+    mkdir -p "$app/Contents/Frameworks" "$app/Contents/Resources"
+    cp Support/Loudmouth.icns "$app/Contents/Resources/"
     ditto .build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$sparkle"
     # Only apps in a sandbox need these.
     rm -rf "$sparkle/XPCServices" "$sparkle/Versions/B/XPCServices"

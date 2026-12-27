@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleExecutable</key>
 	<string>Loudmouth</string>
+	<key>CFBundleIconFile</key>
+	<string>Loudmouth</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.erkaracay.loudmouth</string>
 	<key>CFBundleName</key>
