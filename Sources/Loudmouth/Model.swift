@@ -322,8 +322,11 @@ final class Model {
 
     func bands(of row: Row) -> [Float] { row.saved.bands ?? saved.presets.bands(row.saved.preset) }
 
+    /// Tenths of a decibel, within the range of the EQ.
+    static func step(_ value: Float) -> Float { min(max((value * 10).rounded() / 10, -12), 12) }
+
     func setBand(_ index: Int, _ value: Float, of row: Row) {
-        let value = min(max((value * 2).rounded() / 2, -12), 12)
+        let value = Self.step(value)
         var bands = bands(of: row)
         guard bands[index] != value else { return }
         bands[index] = value

@@ -9,6 +9,8 @@ struct EQView: View {
     @State private var naming: Naming?
     @State private var draft = ""
     @FocusState private var typing: Bool
+    /// The band whose value is being typed.
+    @State private var typed: Int?
     @Environment(\.palette) private var palette
 
     private static let feet = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"]
@@ -26,7 +28,9 @@ struct EQView: View {
             .font(.system(size: 13))
             .frame(height: 28)
             labels("dB") { i in
-                Text(decibels(bands[i])).foregroundStyle(bands[i] == 0 || !row.saved.eqOn ? palette.dim : palette.ink)
+                BandValue(name: Self.names[i], text: Decibels.text(bands[i]), dim: bands[i] == 0 || !row.saved.eqOn, typing: $typed, band: i) {
+                    model.setBand(i, $0, of: row)
+                }
             }
             .padding(.top, 10)
             HStack(spacing: 0) {
@@ -35,7 +39,7 @@ struct EQView: View {
             }
             .frame(height: Self.height)
             .padding(.vertical, 4)
-            labels("Hz") { Text(Self.feet[$0]) }
+            labels("Hz") { Text(Self.feet[$0]) }.accessibilityHidden(true)
         }
         .padding(EdgeInsets(top: 6, leading: Column.inset, bottom: 14, trailing: 0))
     }
@@ -48,19 +52,18 @@ struct EQView: View {
     /// A line of small text with one item per band, and its unit on the left.
     private func labels<Item: View>(_ unit: String, _ item: @escaping (Int) -> Item) -> some View {
         HStack(spacing: 0) {
-            Text(unit).frame(width: Self.scaleWidth, alignment: .leading)
+            Text(unit).frame(width: Self.scaleWidth, alignment: .leading).accessibilityHidden(true)
             ForEach(0..<10, id: \.self) { item($0).frame(maxWidth: .infinity) }
         }
         .font(.system(size: 12))
         .monospacedDigit()
         .foregroundStyle(palette.dim)
-        .accessibilityHidden(true)
     }
 
     private var scale: some View {
         ZStack(alignment: .leading) {
             ForEach([12, 0, -12], id: \.self) { value in
-                Text(decibels(Float(value))).offset(y: -CGFloat(value) / 12 * Self.height * Self.reach)
+                Text(Decibels.text(Float(value))).offset(y: -CGFloat(value) / 12 * Self.height * Self.reach)
             }
         }
         .font(.system(size: 11))
@@ -71,10 +74,6 @@ struct EQView: View {
     }
 
     private var bands: [Float] { model.bands(of: row) }
-
-    private func decibels(_ value: Float) -> String {
-        (value > 0 ? "+" : value < 0 ? "\u{2212}" : "") + (value == value.rounded() ? String(Int(abs(value))) : String(format: "%.1f", abs(value)))
-    }
 
     // MARK: - Presets
 
@@ -143,7 +142,7 @@ struct EQView: View {
                                 .offset(y: -CGFloat(bands[i]) / 12 * space.size.height * Self.reach)
                         }
                         .frame(maxWidth: .infinity)
-                        .modifier(BandKeys(name: Self.names[i], value: decibels(bands[i]) + " dB") { model.setBand(i, bands[i] + $0, of: row) })
+                        .modifier(BandKeys(name: Self.names[i], value: Decibels.text(bands[i]) + " dB") { model.setBand(i, bands[i] + $0, of: row) })
                     }
                 }
             }
@@ -152,14 +151,14 @@ struct EQView: View {
                 .onChanged { drag in
                     let i = min(max(Int(drag.location.x / space.size.width * 10), 0), 9)
                     let value = Float((0.5 - drag.location.y / space.size.height) / Self.reach * 12)
-                    model.setBand(i, abs(value) < 0.7 ? 0 : value, of: row)
+                    model.setBand(i, abs(value) < 0.3 ? 0 : value, of: row)
                 })
         }
         .opacity(row.saved.eqOn ? 1 : 0.45)
     }
 }
 
-/// Keyboard and VoiceOver for one band.
+/// Keyboard and VoiceOver for one band. Shift moves in whole decibels.
 private struct BandKeys: ViewModifier {
     let name: String
     let value: String
@@ -168,11 +167,78 @@ private struct BandKeys: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(KeyboardFocus())
-            .onKeyPress(.upArrow) { change(0.5); return .handled }
-            .onKeyPress(.downArrow) { change(-0.5); return .handled }
+            .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                change((press.key == .upArrow ? 1 : -1) * (press.modifiers.contains(.shift) ? 1 : 0.1))
+                return .handled
+            }
             .accessibilityElement()
             .accessibilityLabel(name)
             .accessibilityValue(value)
             .accessibilityAdjustableAction { change($0 == .increment ? 0.5 : -0.5) }
+    }
+}
+
+/// The value of one band. A click lets the user type it, and Tab goes on to the next band.
+private struct BandValue: View {
+    let name: String
+    let text: String
+    let dim: Bool
+    @Binding var typing: Int?
+    let band: Int
+    let set: (Float) -> Void
+
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if typing == band {
+            TextField(name, text: $draft)
+                .textFieldStyle(.plain)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(palette.ink)
+                .focused($focused)
+                .frame(width: 44, height: 18)
+                .background(palette.track, in: RoundedRectangle(cornerRadius: 4))
+                .onAppear {
+                    draft = text
+                    focused = true
+                }
+                .onSubmit { finish(next: nil) }
+                .onKeyPress(keys: [.tab]) { press in
+                    let next = band + (press.modifiers.contains(.shift) ? -1 : 1)
+                    finish(next: (0..<10).contains(next) ? next : nil)
+                    return .handled
+                }
+                .onExitCommand { typing = nil }
+                .onChange(of: focused) { if !focused, typing == band { finish(next: nil) } }
+        } else {
+            Button { typing = band } label: { Text(text).frame(width: 44, height: 18) }
+                .buttonStyle(QuietButton())
+                .focusable(false)
+                .foregroundStyle(dim ? palette.dim : palette.ink)
+                .help("Click to type a value")
+                .accessibilityLabel("Type a value for \(name)")
+        }
+    }
+
+    private func finish(next: Int?) {
+        if let value = Decibels.value(draft) { set(value) }
+        typing = next
+    }
+}
+
+/// Levels of the EQ as text.
+enum Decibels {
+    static func text(_ value: Float) -> String {
+        (value > 0 ? "+" : value < 0 ? "\u{2212}" : "") + (value == value.rounded() ? String(Int(abs(value))) : String(format: "%.1f", abs(value)))
+    }
+
+    /// Takes a comma as well as a point, and both kinds of minus.
+    static func value(_ text: String) -> Float? {
+        let plain = text.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "\u{2212}", with: "-")
+            .lowercased().replacingOccurrences(of: "db", with: "").trimmingCharacters(in: .whitespaces)
+        guard let value = Float(plain), value.isFinite else { return nil }
+        return Model.step(value)
     }
 }

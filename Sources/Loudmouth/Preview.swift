@@ -14,7 +14,8 @@ enum Preview {
         let edited = sample { model in
             model.editing = "safari"
             let row = model.rows.first { $0.id == "safari" }!
-            model.setBand(4, -3, of: row)
+            model.setBand(4, -3.3, of: row)
+            model.setBand(9, 10.4, of: row)
         }
         save(panel(edited), .aqua, folder, "panel-light")
         save(panel(sample { model in

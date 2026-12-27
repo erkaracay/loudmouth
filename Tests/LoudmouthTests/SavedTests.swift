@@ -16,6 +16,16 @@ final class SavedTests: XCTestCase {
         XCTAssertEqual(VolumeScale.text(2.6), "2.6x")
     }
 
+    func testDecibelsMoveInTenthsAndCanBeTyped() {
+        XCTAssertEqual(Model.step(2.34), 2.3)
+        XCTAssertEqual(Model.step(-40), -12)
+        XCTAssertEqual(Decibels.value("2,3"), 2.3)
+        XCTAssertEqual(Decibels.value(" -1.5 dB"), -1.5)
+        XCTAssertEqual(Decibels.value("+15"), 12)
+        XCTAssertNil(Decibels.value("loud"))
+        for value: Float in [-10.4, -3, 0, 0.1, 4.5, 12] { XCTAssertEqual(Decibels.value(Decibels.text(value)), value) }
+    }
+
     func testBuiltInPresetsCanBeEditedAndRestored() {
         var presets = Presets()
         let rock = presets.bands("Rock")
