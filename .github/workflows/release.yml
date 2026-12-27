@@ -1,0 +1,49 @@
+name: Release
+
+# Run it by hand on main after raising both versions in Support/Info.plist. It makes a draft.
+# Installed copies are offered the new version once the draft is published.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read the version
+        run: |
+          read_plist() { /usr/libexec/PlistBuddy -c "Print :$1" Support/Info.plist; }
+          version=$(read_plist CFBundleShortVersionString)
+          [[ $version == "$(read_plist CFBundleVersion)" ]] || { echo "::error::The two versions in Support/Info.plist differ."; exit 1; }
+          read_plist SUPublicEDKey > /dev/null || { echo "::error::Run Scripts/make-keys.sh first."; exit 1; }
+          ! gh release view "v$version" > /dev/null 2>&1 || { echo "::error::Version $version is out already."; exit 1; }
+          echo "version=$version" >> "$GITHUB_ENV"
+      - run: swift test
+      - name: Get the certificate
+        env:
+          CERTIFICATE: ${{ secrets.CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+        run: |
+          base64 -d <<< "$CERTIFICATE" > "$RUNNER_TEMP/certificate.p12"
+          Scripts/use-certificate.sh "$RUNNER_TEMP/certificate.p12" "$CERTIFICATE_PASSWORD"
+      - run: Scripts/build.sh universal
+      - name: Check what was built
+        run: |
+          codesign -d -r- build/Loudmouth.app 2>&1 | grep "certificate leaf"
+          lipo build/Loudmouth.app/Contents/MacOS/Loudmouth -verify_arch arm64 x86_64
+      - run: Scripts/make-dmg.sh build/Loudmouth.app build/Loudmouth.dmg
+      - name: Sign the update
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          Scripts/make-appcast.sh build/Loudmouth.dmg "$version" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/Loudmouth.dmg" <<< "$UPDATE_KEY" > build/appcast.xml
+          # The key in the app must be the other half of the one that signed the update.
+          swift Scripts/check-update.swift build/Loudmouth.app/Contents/Info.plist build/Loudmouth.dmg build/appcast.xml
+      - run: gh release create "v$version" build/Loudmouth.dmg build/appcast.xml --draft --generate-notes --title "Loudmouth $version" --target "$GITHUB_SHA"

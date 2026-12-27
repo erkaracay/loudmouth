@@ -30,8 +30,11 @@ enum Preview {
             model.update(state)
             model.setAlertVolume(0.45, done: false)
         }), .darkAqua, folder, "panel-quiet")
-        save(SettingsView(model: sample { _ in }), .darkAqua, folder, "settings-dark")
-        save(SettingsView(model: sample { _ in }), .aqua, folder, "settings-light")
+        save(panel(sample { $0.updates.pretend(.available("0.2")) }), .darkAqua, folder, "panel-update-dark")
+        save(panel(sample { $0.updates.pretend(.available("0.2")) }), .aqua, folder, "panel-update-light")
+        save(panel(sample { $0.updates.pretend(.downloading(40)) }), .aqua, folder, "panel-updating")
+        save(SettingsView(model: sample { $0.updates.pretend(.idle) }), .darkAqua, folder, "settings-dark")
+        save(SettingsView(model: sample { $0.updates.pretend(.available("0.2")) }), .aqua, folder, "settings-light")
     }
 
     /// `Loudmouth --meters <seconds>` shows the sample panel with moving levels and prints what that costs.

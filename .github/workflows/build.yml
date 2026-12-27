@@ -25,4 +25,5 @@ jobs:
       - run: Scripts/build.sh probe
       - run: '"build/Loudmouth Probe.app/Contents/MacOS/LoudmouthProbe" --list'
       - run: Scripts/build.sh
+      - run: Scripts/ci-update.sh
       - run: Scripts/ci-real-app.sh

@@ -9,13 +9,21 @@ let package = Package(
         .executable(name: "Loudmouth", targets: ["Loudmouth"]),
         .executable(name: "LoudmouthProbe", targets: ["LoudmouthProbe"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.1"),
+    ],
     targets: [
         .target(
             name: "LoudmouthDSP",
             linkerSettings: [.linkedFramework("CoreAudio")]
         ),
         .target(name: "LoudmouthEngine", dependencies: ["LoudmouthDSP"]),
-        .executableTarget(name: "Loudmouth", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
+        .executableTarget(
+            name: "Loudmouth",
+            dependencies: ["LoudmouthEngine", "LoudmouthDSP", .product(name: "Sparkle", package: "Sparkle")],
+            // Where Scripts/build.sh puts Sparkle.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+        ),
         .executableTarget(name: "LoudmouthProbe", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .testTarget(name: "LoudmouthEngineTests", dependencies: ["LoudmouthEngine", "LoudmouthDSP"]),
         .testTarget(name: "LoudmouthTests", dependencies: ["Loudmouth", "LoudmouthEngine"]),
