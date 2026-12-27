@@ -46,6 +46,7 @@ osascript -e 'tell application "System Events"' -e 'keystroke "2,3"' -e 'delay 0
 screencapture -x "$1/typed.png" && sips -Z 1600 "$1/typed.png" > /dev/null
 osascript -e 'tell application "System Events" to keystroke return'
 sleep 1
+screencapture -x "$1/typed-2.png" && sips -Z 1600 "$1/typed-2.png" > /dev/null
 press q
 ! pgrep -xq Loudmouth
 say $? "Command-Q quits while another app is in front"

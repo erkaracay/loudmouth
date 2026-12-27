@@ -93,19 +93,21 @@ final class DSPTests: XCTestCase {
     }
 
     func testLimitingDeepBassKeepsItsShape() {
-        let dsp = make(AppSettings(volume: 1.4))
-        defer { lm_dsp_destroy(dsp) }
-        let output = run(dsp, tone(40, 1, seconds: 2)).suffix(Int(rate))
-        // What is left after taking the best matching 40 Hz wave away.
-        var s = 0.0, c = 0.0, all = 0.0
-        for (i, x) in output.enumerated() {
-            let angle = 2 * .pi * 40 * Double(i) / rate
-            s += Double(x) * sin(angle)
-            c += Double(x) * cos(angle)
-            all += Double(x * x)
+        for hz in [35.0, 40, 41, 55, 73] {
+            let dsp = make(AppSettings(volume: 1.4))
+            defer { lm_dsp_destroy(dsp) }
+            let output = run(dsp, tone(hz, 1, seconds: 2)).suffix(Int(rate))
+            // What is left after taking the best matching wave away.
+            var s = 0.0, c = 0.0, all = 0.0
+            for (i, x) in output.enumerated() {
+                let angle = 2 * .pi * hz * Double(i) / rate
+                s += Double(x) * sin(angle)
+                c += Double(x) * cos(angle)
+                all += Double(x) * Double(x)
+            }
+            let wave = (s * s + c * c) * 2 / rate
+            XCTAssertLessThan((max(0, all - wave) / wave).squareRoot(), 0.002, "\(hz) Hz")
         }
-        let wave = (s * s + c * c) * 2 / rate
-        XCTAssertLessThan(((all - wave) / wave).squareRoot(), 0.002)
     }
 
     func testBoostLiftsQuietSoundMostAndGoesAwayAgain() {

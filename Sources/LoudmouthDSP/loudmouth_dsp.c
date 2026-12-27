@@ -149,8 +149,9 @@ static inline float limiter_step(limiter *l, float *x, float *y) {
     l->need_count++;
 
     float lowest = l->need_value[l->need_head];
-    if (lowest <= l->env) {
-        l->env = lowest;
+    // Two peaks of the same note are rarely sampled at the same height, so nearly equal counts as equal.
+    if (lowest <= l->env || (lowest < 1 && lowest <= l->env * 1.001f)) {
+        l->env = fminf(l->env, lowest);
         l->held_for = 0;
     } else if (l->held_for < l->hold) {
         l->held_for++;

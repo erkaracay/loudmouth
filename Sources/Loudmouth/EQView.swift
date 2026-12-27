@@ -202,7 +202,8 @@ private struct BandValue: View {
                 .background(palette.track, in: RoundedRectangle(cornerRadius: 4))
                 .onAppear {
                     draft = text
-                    focused = true
+                    // The field before this one is still giving the keyboard away.
+                    DispatchQueue.main.async { focused = true }
                 }
                 .onSubmit { finish(next: nil) }
                 .onKeyPress(keys: [.tab]) { press in
