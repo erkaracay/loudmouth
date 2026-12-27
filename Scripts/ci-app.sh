@@ -30,6 +30,11 @@ press() { osascript -e "tell application \"System Events\" to keystroke \"$1\" u
 press q
 ! pgrep -xq Loudmouth
 say $? "Command-Q quits from the panel"
+# With the permission given beforehand, macOS does not ask in the middle of the typing below.
+sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags)
+     VALUES ('kTCCServiceAudioCapture', 'io.github.erkaracay.loudmouth', 0, 2, 4, 1, 0);"
+killall tccd; sleep 1
 open build/Loudmouth.app && sleep 2
 # The way people open it: another app stays in front.
 osascript -e 'tell application "Finder" to activate' -e 'delay 1' \
@@ -39,8 +44,8 @@ osascript -e 'tell application "System Events" to get name of first process whos
 screencapture -x "$1/clicked.png" && sips -Z 1600 "$1/clicked.png" > /dev/null
 # Opens the EQ of the app in the first row and types two values.
 click() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); const w = Application('System Events').processes['Loudmouth'].windows[0].position(); for (const kind of [1, 2]) { \$.CGEventPost(0, \$.CGEventCreateMouseEvent(null, kind, \$.CGPointMake(w[0] + $1, w[1] + $2), 0)); delay(0.05) }"; sleep 1; }
-click 83 227
-click 124 297
+click 83 174
+click 124 244
 osascript -e 'tell application "System Events"' -e 'keystroke "2,3"' -e 'delay 0.5' -e 'keystroke tab' -e 'delay 0.5' \
     -e 'keystroke "-4.1"' -e 'delay 0.5' -e 'end tell'
 screencapture -x "$1/typed.png" && sips -Z 1600 "$1/typed.png" > /dev/null
