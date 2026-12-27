@@ -13,9 +13,9 @@ enum Preview {
         save(panel(sample { $0.editing = "music" }), .darkAqua, folder, "panel-dark")
         let edited = sample { model in
             model.editing = "safari"
-            let row = model.rows.first { $0.id == "safari" }!
-            model.setBand(4, -3.3, of: row)
-            model.setBand(9, 10.4, of: row)
+            for (band, value) in [4: -3.3, 9: 10.4] as [Int: Float] {
+                model.setBand(band, value, of: model.rows.first { $0.id == "safari" }!)
+            }
         }
         save(panel(edited), .aqua, folder, "panel-light")
         save(panel(sample { model in

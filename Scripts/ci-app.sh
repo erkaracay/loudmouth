@@ -37,9 +37,20 @@ osascript -e 'tell application "Finder" to activate' -e 'delay 1' \
 sleep 1
 osascript -e 'tell application "System Events" to get name of first process whose frontmost is true'
 screencapture -x "$1/clicked.png" && sips -Z 1600 "$1/clicked.png" > /dev/null
+# Opens the EQ of the app in the first row and types two values.
+click() { osascript -l JavaScript -e "ObjC.import('CoreGraphics'); const w = Application('System Events').processes['Loudmouth'].windows[0].position(); for (const kind of [1, 2]) { \$.CGEventPost(0, \$.CGEventCreateMouseEvent(null, kind, \$.CGPointMake(w[0] + $1, w[1] + $2), 0)); delay(0.05) }"; sleep 1; }
+click 83 227
+click 124 297
+osascript -e 'tell application "System Events"' -e 'keystroke "2,3"' -e 'delay 0.5' -e 'keystroke tab' -e 'delay 0.5' \
+    -e 'keystroke "-4.1"' -e 'delay 0.5' -e 'end tell'
+screencapture -x "$1/typed.png" && sips -Z 1600 "$1/typed.png" > /dev/null
+osascript -e 'tell application "System Events" to keystroke return'
+sleep 1
 press q
 ! pgrep -xq Loudmouth
 say $? "Command-Q quits while another app is in front"
+defaults export io.github.erkaracay.loudmouth - | python3 -c 'import plistlib, sys; print(plistlib.loads(sys.stdin.buffer.read()))' | tee /dev/stderr | grep -q "2\.3.*-4\.\(1\|09\)"
+say $? "bands can be typed"
 open build/Loudmouth.app && sleep 2
 open build/Loudmouth.app && sleep 2
 press ,
