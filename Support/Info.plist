@@ -28,5 +28,7 @@
 	<true/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/erkaracay/loudmouth/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>JeCKc/nnXaDHQ/XUtQU8fHGCtIrw3adJ6yE5gmAjQv8=</string>
 </dict>
 </plist>
