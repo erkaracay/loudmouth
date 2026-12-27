@@ -82,19 +82,30 @@ final class DSPTests: XCTestCase {
             defer { lm_dsp_destroy(dsp) }
             let hz = [32.0, 64, 125, 250, 500, 1000, 2000, 4000][band]
             let output = run(dsp, tone(hz, 0.25, seconds: 2))
-            let expected = 0.25 * pow(10, (6 + lm_preamp_db(bands, rate)) / 20)
-            XCTAssertEqual(peak(output[(output.count / 2)...]), expected, accuracy: 0.01, "\(hz) Hz")
+            XCTAssertEqual(peak(output[(output.count / 2)...]), 0.25 * pow(10, 6 / 20), accuracy: 0.01, "\(hz) Hz")
         }
     }
 
-    func testThePreampFollowsLoudnessAndNeverRaises() {
-        XCTAssertEqual(lm_preamp_db([Float](repeating: 0, count: 10), rate), 0, accuracy: 1e-4)
-        let electronic: [Float] = [5, 4.5, 2, 0, -2, 1, 0.5, 2, 4, 4.5]
-        XCTAssertEqual(lm_preamp_db(electronic, rate), -1.8, accuracy: 0.2)
-        XCTAssertEqual(lm_preamp_db([Float](repeating: -6, count: 10), rate), 0)
-        let dsp = make(AppSettings(bands: electronic))
+    func testAPresetOnFullScaleSoundIsLimited() {
+        let dsp = make(AppSettings(bands: [5, 4.5, 2, 0, -2, 1, 0.5, 2, 4, 4.5]))
         defer { lm_dsp_destroy(dsp) }
         XCTAssertLessThanOrEqual(peak(run(dsp, tone(40, 1, seconds: 1))[...]), 1)
+    }
+
+    func testLimitingDeepBassKeepsItsShape() {
+        let dsp = make(AppSettings(volume: 1.4))
+        defer { lm_dsp_destroy(dsp) }
+        let output = run(dsp, tone(40, 1, seconds: 2)).suffix(Int(rate))
+        // What is left after taking the best matching 40 Hz wave away.
+        var s = 0.0, c = 0.0, all = 0.0
+        for (i, x) in output.enumerated() {
+            let angle = 2 * .pi * 40 * Double(i) / rate
+            s += Double(x) * sin(angle)
+            c += Double(x) * cos(angle)
+            all += Double(x * x)
+        }
+        let wave = (s * s + c * c) * 2 / rate
+        XCTAssertLessThan(((all - wave) / wave).squareRoot(), 0.002)
     }
 
     func testBoostLiftsQuietSoundMostAndGoesAwayAgain() {

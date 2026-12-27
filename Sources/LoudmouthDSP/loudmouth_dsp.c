@@ -17,14 +17,14 @@ typedef struct { double z1, z2; } memory;
 
 typedef struct {
     float gain;
-    float preamp;
     bool eq_on;
     bool boost;
     coefs eq[LM_BANDS];
 } target;
 
 // Peak limiter with a short look-ahead. The lowest gain needed inside the window is held,
-// released slowly, then averaged over the same window. Every value in that average is at or
+// for one swing of a deep bass note, so that the gain does not follow the wave itself. Then it is
+// released slowly and averaged over the window. Every value in that average is at or
 // below what the delayed sample needs, so the output cannot pass the ceiling.
 typedef struct {
     uint32_t size;
@@ -37,6 +37,7 @@ typedef struct {
     double held_sum;
     float env;
     float release;
+    uint32_t hold, held_for;
     uint64_t now;
 } limiter;
 
@@ -50,7 +51,6 @@ struct lm_dsp {
     unsigned writing, reading;
 
     float gain;
-    float preamp;
     float smooth;
     float coef_smooth;
     coefs eq[LM_BANDS];
@@ -95,50 +95,22 @@ static coefs peaking(double hz, double db, double rate) {
     return r;
 }
 
-static double magnitude_squared(coefs k, double w) {
-    double c1 = cos(w), s1 = sin(w), c2 = cos(2 * w), s2 = sin(2 * w);
-    double nr = k.b0 + k.b1 * c1 + k.b2 * c2, ni = k.b1 * s1 + k.b2 * s2;
-    double dr = 1 + k.a1 * c1 + k.a2 * c2, di = k.a1 * s1 + k.a2 * s2;
-    return (nr * nr + ni * ni) / (dr * dr + di * di);
-}
-
 static float clamp(float v, float low, float high) {
     if (!(v >= low)) return low;  // also catches NaN
     return v > high ? high : v;
 }
 
-// Keeps the loudness of music about the same, so a preset changes the tone and not the volume.
-// Lowering by the highest band instead would never touch the limiter, but it made every preset
-// several dB quieter than no EQ at all.
-float lm_preamp_db(const float *bands, double rate) {
-    coefs k[LM_BANDS];
-    for (int i = 0; i < LM_BANDS; i++) k[i] = peaking(lm_band_hz[i], clamp(bands[i], -12, 12), rate);
-    double sum = 0, total = 0;
-    const int steps = 240;
-    double high = fmin(20000, rate * 0.49);
-    for (int s = 0; s <= steps; s++) {
-        double hz = 20 * pow(high / 20, (double)s / steps);
-        double m = 1;
-        for (int i = 0; i < LM_BANDS; i++) m *= magnitude_squared(k[i], TWO_PI * hz / rate);
-        // Music has about the same energy in each octave up to a few kHz, and deep bass is hardly heard.
-        double weight = 1 / (1 + pow(60 / hz, 4)) / (1 + pow(hz / 4000, 2));
-        sum += weight * m;
-        total += weight;
-    }
-    return (float)fmin(0, -10 * log10(sum / total));
-}
-
+// An EQ plays its curve as drawn. It is not turned down to make room for a lift: people hear that as
+// a weaker EQ. The limiter takes what passes full scale.
 static void fill(target *t, const lm_params *p, double rate) {
     t->gain = clamp(p->gain, 0, 4);
     t->boost = p->boost;
     t->eq_on = false;
-    t->preamp = 1;
     for (int i = 0; i < LM_BANDS; i++) {
         float db = p->eq_on ? clamp(p->bands[i], -12, 12) : 0;
         if (db != 0) t->eq_on = true;
         t->eq[i] = peaking(lm_band_hz[i], db, rate);
     }
-    if (t->eq_on) t->preamp = powf(10, lm_preamp_db(p->bands, rate) / 20);
 }
 
 static bool limiter_init(limiter *l, double rate) {
@@ -153,6 +125,7 @@ static bool limiter_init(limiter *l, double rate) {
     for (uint32_t i = 0; i < l->size; i++) l->held[i] = 1;
     l->held_sum = l->size;
     l->env = 1;
+    l->hold = (uint32_t)(rate * 0.015);
     l->release = 1 - (float)exp(-1 / (rate * 0.080));
     return true;
 }
@@ -176,7 +149,14 @@ static inline float limiter_step(limiter *l, float *x, float *y) {
     l->need_count++;
 
     float lowest = l->need_value[l->need_head];
-    l->env = lowest < l->env ? lowest : fminf(lowest, l->env + (lowest - l->env) * l->release);
+    if (lowest <= l->env) {
+        l->env = lowest;
+        l->held_for = 0;
+    } else if (l->held_for < l->hold) {
+        l->held_for++;
+    } else {
+        l->env = fminf(lowest, l->env + (lowest - l->env) * l->release);
+    }
     if (l->env > 0.99999f) l->env = lowest;
 
     l->held_sum += (double)l->env - l->held[l->at];
@@ -211,7 +191,6 @@ lm_dsp *lm_dsp_create(double rate, const lm_params *initial) {
     atomic_init(&d->shared, 2u);
     // Start at the chosen volume, so a quiet app never begins loud. A boost still ramps up.
     d->gain = fminf(1, d->slots[0].gain);
-    d->preamp = d->slots[0].preamp;
     memcpy(d->eq, d->slots[0].eq, sizeof d->eq);
     d->eq_running = d->slots[0].eq_on;
     d->boost_running = d->slots[0].boost;
@@ -312,7 +291,6 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
     } else if (d->resting) {
         // Nothing is playing and every tail has faded: jump to the target and skip the work.
         d->gain = t->gain;
-        d->preamp = t->preamp;
         memcpy(d->eq, t->eq, sizeof d->eq);
         d->eq_running = t->eq_on;
         d->boost_running = t->boost;
@@ -355,11 +333,7 @@ void lm_dsp_process(lm_dsp *d, const float *in_l, const float *in_r, uint32_t in
         }
 
         d->gain += (t->gain - d->gain) * d->smooth;
-        d->preamp += (t->preamp - d->preamp) * d->smooth;
         if (fabsf(t->gain - d->gain) < 1e-5f) d->gain = t->gain;
-        if (fabsf(t->preamp - d->preamp) < 1e-5f) d->preamp = t->preamp;
-        x *= d->preamp;
-        y *= d->preamp;
 
         if (d->boost_running) {
             float now = 0.5f * (x * x + y * y);

@@ -150,8 +150,8 @@ final class ModelTests: XCTestCase {
     func testDeletingAPresetTakesItsAppsBackToFlat() {
         let model = model()
         model.update(state(["mac"], output: "mac"))
-        model.setBand(0, 3.2, of: model.rows[0])
-        XCTAssertEqual(model.rows[0].saved.bands?[0], 3)
+        model.setBand(0, 3.24, of: model.rows[0])
+        XCTAssertEqual(model.rows[0].saved.bands?[0], 3.2)
         model.savePreset("Mine", for: model.rows[0])
         XCTAssertEqual(model.rows[0].saved.preset, "Mine")
         XCTAssertNil(model.rows[0].saved.bands)

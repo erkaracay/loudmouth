@@ -52,10 +52,6 @@ void lm_dsp_set(lm_dsp *dsp, const lm_params *params);
 lm_stats lm_dsp_read_stats(lm_dsp *dsp);
 uint64_t lm_dsp_frames(lm_dsp *dsp);
 
-// The automatic preamp for a curve of LM_BANDS values, in dB, zero or below. It evens out the
-// loudness, not the peaks, which are the limiter's work.
-float lm_preamp_db(const float *bands, double sample_rate);
-
 // Audio thread. Strides are in samples. in_r may equal in_l. out_r may be NULL for mono.
 void lm_dsp_process(lm_dsp *dsp,
                     const float *in_l, const float *in_r, uint32_t in_stride,
